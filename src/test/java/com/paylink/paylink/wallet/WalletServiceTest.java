@@ -1,0 +1,57 @@
+package com.paylink.paylink.wallet;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.when;
+
+class WalletServiceTest {
+
+    @Test
+    void shouldCalculateAvailableAndHeldBalancesFromLedgerEntries() {
+
+        // Arrange
+        Long walletId = 1L;
+
+        LedgerEntryRepository ledgerRepository =
+                mock(LedgerEntryRepository.class);
+
+        List<LedgerEntry> entries = List.of(
+                new LedgerEntry(
+                        walletId,
+                        new BigDecimal("1000.00"),
+                        new BigDecimal("0.00")
+                ),
+                new LedgerEntry(
+                        walletId,
+                        new BigDecimal("-352.50"),
+                        new BigDecimal("352.50")
+                )
+        );
+
+        when(ledgerRepository.findByWalletId(walletId))
+                .thenReturn(entries);
+
+        WalletPort walletService =
+                new WalletService(ledgerRepository);
+
+        // Act
+        WalletBalance balance =
+                walletService.getBalance(walletId);
+
+        // Assert
+        assertEquals(
+                new BigDecimal("647.50"),
+                balance.availableBalance()
+        );
+
+        assertEquals(
+                new BigDecimal("352.50"),
+                balance.heldBalance()
+        );
+    }
+}
