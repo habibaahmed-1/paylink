@@ -9,15 +9,21 @@ public class WalletService implements WalletPort {
     public WalletService(LedgerEntryRepository ledgerRepository) {
         this.ledgerRepository = ledgerRepository;
     }
-
     @Override
     public WalletBalance getBalance(Long walletId) {
-        return new WalletBalance(
-            new BigDecimal("0.00"),
-            new BigDecimal("0.00")
-        );
-    }
 
+        BigDecimal availableBalance = new BigDecimal("0.00");
+        BigDecimal heldBalance = new BigDecimal("0.00");
+
+        for (LedgerEntry entry : ledgerRepository.findByWalletId(walletId)) {
+
+            availableBalance = availableBalance.add(entry.availableDelta());
+
+            heldBalance = heldBalance.add(entry.heldDelta());
+        }
+
+        return new WalletBalance(availableBalance, heldBalance);
+    }
     @Override
     public boolean holdFunds(
         Long walletId,
