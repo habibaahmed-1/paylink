@@ -4,6 +4,9 @@ import java.math.BigDecimal;
 
 public class WalletService implements WalletPort {
 
+    private static final BigDecimal ZERO_BALANCE =
+        new BigDecimal("0.00");
+
     private final LedgerEntryRepository ledgerRepository;
 
     public WalletService(LedgerEntryRepository ledgerRepository) {
@@ -12,8 +15,8 @@ public class WalletService implements WalletPort {
     @Override
     public WalletBalance getBalance(Long walletId) {
 
-        BigDecimal availableBalance = new BigDecimal("0.00");
-        BigDecimal heldBalance = new BigDecimal("0.00");
+        BigDecimal availableBalance = ZERO_BALANCE;
+        BigDecimal heldBalance = ZERO_BALANCE;
 
         for (LedgerEntry entry : ledgerRepository.findByWalletId(walletId)) {
 
