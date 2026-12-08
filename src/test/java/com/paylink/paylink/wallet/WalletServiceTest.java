@@ -1,11 +1,10 @@
 package com.paylink.paylink.wallet;
 
-import org.junit.jupiter.api.Test;
-
 import java.math.BigDecimal;
 import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import org.junit.jupiter.api.Test;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
@@ -51,6 +50,37 @@ class WalletServiceTest {
 
         assertEquals(
                 new BigDecimal("352.50"),
+                balance.heldBalance()
+        );
+    }
+
+    @Test
+    void shouldReturnZeroBalancesWhenLedgerIsEmpty() {
+
+        // Arrange
+        Long walletId = 2L;
+
+        LedgerEntryRepository ledgerRepository =
+                mock(LedgerEntryRepository.class);
+
+        when(ledgerRepository.findByWalletId(walletId))
+                .thenReturn(List.of());
+
+        WalletPort walletService =
+                new WalletService(ledgerRepository);
+
+        // Act
+        WalletBalance balance =
+                walletService.getBalance(walletId);
+
+        // Assert
+        assertEquals(
+                new BigDecimal("0.00"),
+                balance.availableBalance()
+        );
+
+        assertEquals(
+                new BigDecimal("0.00"),
                 balance.heldBalance()
         );
     }
