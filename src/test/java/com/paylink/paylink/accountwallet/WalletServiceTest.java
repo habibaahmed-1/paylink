@@ -1,22 +1,28 @@
 package com.paylink.paylink.accountwallet;
 
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Optional;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
 import com.paylink.paylink.accountwallet.domain.LedgerEntry;
 import com.paylink.paylink.accountwallet.domain.WalletBalance;
 import com.paylink.paylink.accountwallet.repository.LedgerEntryRepository;
 import com.paylink.paylink.accountwallet.service.WalletService;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
-import java.math.BigDecimal;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.assertEquals;
-import org.junit.jupiter.api.Test;
-import static org.mockito.Mockito.mock;
-import static org.mockito.Mockito.when;
+ 
 
 class WalletServiceTest {
 
     @Test
+    
     void shouldCalculateAvailableAndHeldBalancesFromLedgerEntries() {
 
         // Arrange
@@ -90,4 +96,37 @@ class WalletServiceTest {
                 balance.heldBalance()
         );
     }
+        @Test
+        void shouldCreditWalletByAppendingLedgerEntry() {
+                LedgerEntryRepository ledgerEntryRepository =
+                mock(LedgerEntryRepository.class);
+
+                WalletService walletService =
+                new WalletService(ledgerEntryRepository);
+                Long walletId = 1L;
+                BigDecimal amount = new BigDecimal("200.00");
+                String reference = "CREDIT-001";
+
+                LedgerEntry expectedEntry = new LedgerEntry(
+                        walletId,
+                        amount,
+                        new BigDecimal("0.00"),
+                        "CREDIT",
+                        reference
+                );
+
+                when(ledgerEntryRepository
+                        .findByReferenceAndOperationType(reference, "CREDIT"))
+                        .thenReturn(Optional.empty());
+
+                boolean result = walletService.creditWallet(
+                        walletId,
+                        amount,
+                        reference
+                );
+
+                assertTrue(result);
+
+                verify(ledgerEntryRepository).append(expectedEntry);
+        }
 }
