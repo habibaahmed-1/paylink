@@ -5,9 +5,12 @@ import java.util.List;
 import java.util.Optional;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 import org.junit.jupiter.api.Test;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.when;
 
@@ -128,5 +131,91 @@ class WalletServiceTest {
                 assertTrue(result);
 
                 verify(ledgerEntryRepository).append(expectedEntry);
+        }
+        @Test
+        void shouldNotCreditWalletTwiceForSameReference() {
+
+                LedgerEntryRepository repository =
+                        mock(LedgerEntryRepository.class);
+
+                WalletService service = new WalletService(repository);
+
+                BigDecimal amount = new BigDecimal("200.00");
+                String reference = "CREDIT-001";
+
+                LedgerEntry existingEntry = new LedgerEntry(
+                        1L,
+                        amount,
+                        new BigDecimal("0.00"),
+                        "CREDIT",
+                        reference
+                );
+
+                when(repository.findByReferenceAndOperationType(
+                        reference, "CREDIT"))
+                        .thenReturn(Optional.of(existingEntry));
+
+                boolean result = service.creditWallet(
+                        1L, amount, reference
+                );
+
+                assertTrue(result);
+
+                verify(repository, never()).append(any());
+        }
+        @Test
+        void shouldRejectCreditWithConflictingReference() {
+
+                LedgerEntryRepository repository =
+                        mock(LedgerEntryRepository.class);
+
+                WalletService service = new WalletService(repository);
+
+                String reference = "CREDIT-001";
+
+                LedgerEntry existingEntry = new LedgerEntry(
+                        1L,
+                        new BigDecimal("200.00"),
+                        new BigDecimal("0.00"),
+                        "CREDIT",
+                        reference
+                );
+
+                when(repository.findByReferenceAndOperationType(
+                        reference, "CREDIT"))
+                        .thenReturn(Optional.of(existingEntry));
+
+                boolean result = service.creditWallet(
+                        1L,
+                        new BigDecimal("300.00"),
+                        reference
+                );
+
+                assertFalse(result);
+
+                verify(repository, never()).append(any());
+        }
+
+        @Test
+        void shouldRejectInvalidCreditAmounts() {
+
+                LedgerEntryRepository repository =
+                        mock(LedgerEntryRepository.class);
+
+                WalletService service = new WalletService(repository);
+
+                assertFalse(service.creditWallet(
+                        1L, new BigDecimal("-100.00"), "REF-1"
+                ));
+
+                assertFalse(service.creditWallet(
+                        1L, new BigDecimal("0.00"), "REF-2"
+                ));
+
+                assertFalse(service.creditWallet(
+                        1L, null, "REF-3"
+                ));
+
+                verify(repository, never()).append(any());
         }
 }
