@@ -1,5 +1,7 @@
 package com.paylink.paylink.billercatalog.dto;
 
+import com.fasterxml.jackson.annotation.JsonFormat;
+
 import java.math.BigDecimal;
 import java.util.UUID;
 
@@ -8,9 +10,9 @@ public record BillInquiryResponse(
         UUID serviceId,
         String serviceName,
         String billerAccountRef,
-        BigDecimal originalAmount,
-        BigDecimal feeAmount,
-        BigDecimal totalAmount,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal originalAmount,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal feeAmount,
+        @JsonFormat(shape = JsonFormat.Shape.STRING) BigDecimal totalAmount,
         boolean promotionalApplied
 ) {
 }

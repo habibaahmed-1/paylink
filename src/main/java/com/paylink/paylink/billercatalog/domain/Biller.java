@@ -7,6 +7,8 @@ import jakarta.persistence.Enumerated;
 import jakarta.persistence.Id;
 import jakarta.persistence.Table;
 
+import java.time.Instant;
+
 @Entity
 @Table(name = "billers")
 public class Biller {
@@ -25,6 +27,12 @@ public class Biller {
     @Column(nullable = false)
     private boolean active = true;
 
+    @Column(name = "promo_start")
+    private Instant promoStart;
+
+    @Column(name = "promo_end")
+    private Instant promoEnd;
+
     protected Biller() {
     }
 
@@ -39,8 +47,14 @@ public class Biller {
     public String getName() { return name; }
     public ServiceCategory getCategory() { return category; }
     public boolean isActive() { return active; }
+    public Instant getPromoStart() { return promoStart; }
+    public Instant getPromoEnd() { return promoEnd; }
 
     public void setName(String name) { this.name = name; }
     public void setCategory(ServiceCategory category) { this.category = category; }
     public void setActive(boolean active) { this.active = active; }
+    public void setPromoWindow(Instant promoStart, Instant promoEnd) {
+        this.promoStart = promoStart;
+        this.promoEnd = promoEnd;
+    }
 }

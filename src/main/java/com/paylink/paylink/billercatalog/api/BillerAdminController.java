@@ -1,110 +1,111 @@
 package com.paylink.paylink.billercatalog.api;
 
-import com.paylink.paylink.billercatalog.domain.Biller;
-import com.paylink.paylink.billercatalog.domain.BillerServiceItem;
-import com.paylink.paylink.billercatalog.domain.ServiceFeeConfig;
-import com.paylink.paylink.billercatalog.dto.CreateBillerRequest;
-import com.paylink.paylink.billercatalog.dto.CreateServiceRequest;
-import com.paylink.paylink.billercatalog.dto.DailyReportResponse;
-import com.paylink.paylink.billercatalog.dto.FeeConfigRequest;
-import com.paylink.paylink.billercatalog.service.BillerCatalogService;
-import com.paylink.paylink.billercatalog.service.FeeService;
-import com.paylink.paylink.billercatalog.service.ReportingService;
+import com.paylink.paylink.billercatalog.domain.*;
+import com.paylink.paylink.billercatalog.dto.*;
+import com.paylink.paylink.billercatalog.service.*;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
-import org.springframework.web.bind.annotation.GetMapping;
-import org.springframework.web.bind.annotation.PatchMapping;
-import org.springframework.web.bind.annotation.PathVariable;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.PutMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RequestMapping;
-import org.springframework.web.bind.annotation.RequestParam;
-import org.springframework.web.bind.annotation.ResponseStatus;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
 
 import java.time.Instant;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.UUID;
 
 @RestController
 @RequestMapping("/api/admin/billers")
 public class BillerAdminController {
 
+    private static final String USER = "X-Admin-User";
+
     private final BillerCatalogService catalogService;
     private final FeeService feeService;
     private final ReportingService reportingService;
+    private final SystemLimitService limitService;
+    private final CatalogAuditService auditService;
 
     public BillerAdminController(BillerCatalogService catalogService,
                                  FeeService feeService,
-                                 ReportingService reportingService) {
+                                 ReportingService reportingService,
+                                 SystemLimitService limitService,
+                                 CatalogAuditService auditService) {
         this.catalogService = catalogService;
         this.feeService = feeService;
         this.reportingService = reportingService;
+        this.limitService = limitService;
+        this.auditService = auditService;
     }
 
     @PostMapping
     @ResponseStatus(HttpStatus.CREATED)
-    public Biller createBiller(@RequestBody CreateBillerRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Biller request body is required");
-        }
-        return catalogService.createBiller(request.billerCode(), request.name(), request.category());
+    public Biller createBiller(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                               @RequestBody CreateBillerRequest request) {
+        Biller result = catalogService.createBiller(request.billerCode(), request.name(), request.category());
+        auditService.record(actor, "CREATE_BILLER", result.getCode(), "Created biller");
+        return result;
     }
 
     @PutMapping("/{billerCode}")
-    public Biller updateBiller(@PathVariable String billerCode, @RequestBody CreateBillerRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Biller request body is required");
-        }
-        return catalogService.updateBiller(billerCode, request.name(), request.category());
+    public Biller updateBiller(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                               @PathVariable String billerCode,
+                               @RequestBody CreateBillerRequest request) {
+        Biller result = catalogService.updateBiller(billerCode, request.name(), request.category());
+        auditService.record(actor, "UPDATE_BILLER", billerCode, "Updated biller");
+        return result;
     }
 
     @PatchMapping("/{billerCode}/disable")
-    public Biller disableBiller(@PathVariable String billerCode) {
-        return catalogService.disableBiller(billerCode);
+    public Biller disableBiller(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                @PathVariable String billerCode) {
+        Biller result = catalogService.disableBiller(billerCode);
+        auditService.record(actor, "DISABLE_BILLER", billerCode, "Disabled biller");
+        return result;
+    }
+
+    @PatchMapping("/{billerCode}/promotion")
+    public Biller updateBillerPromotion(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                        @PathVariable String billerCode,
+                                        @RequestParam(required = false) Instant promoStart,
+                                        @RequestParam(required = false) Instant promoEnd) {
+        Biller result = catalogService.updateBillerPromotion(billerCode, promoStart, promoEnd);
+        auditService.record(actor, "UPDATE_PROMOTION", billerCode, "Promotion changed");
+        return result;
     }
 
     @PostMapping("/services")
     @ResponseStatus(HttpStatus.CREATED)
-    public BillerServiceItem createService(@RequestBody CreateServiceRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Service request body is required");
-        }
-        return catalogService.createService(
-                request.serviceId(),
-                request.billerCode(),
-                request.name(),
-                request.requiredInputField(),
-                request.minAmount(),
-                request.maxAmount()
-        );
+    public BillerServiceItem createService(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                           @RequestBody CreateServiceRequest request) {
+        BillerServiceItem result = catalogService.createService(
+                request.serviceId(), request.billerCode(), request.name(),
+                request.requiredInputField(), request.minAmount(), request.maxAmount());
+        auditService.record(actor, "CREATE_SERVICE", result.getServiceId().toString(), "Created service");
+        return result;
     }
 
     @PutMapping("/services/{serviceId}")
-    public BillerServiceItem updateService(@PathVariable UUID serviceId, @RequestBody CreateServiceRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Service request body is required");
-        }
-        return catalogService.updateService(
-                serviceId,
-                request.name(),
-                request.requiredInputField(),
-                request.minAmount(),
-                request.maxAmount()
-        );
+    public BillerServiceItem updateService(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                           @PathVariable UUID serviceId,
+                                           @RequestBody CreateServiceRequest request) {
+        BillerServiceItem result = catalogService.updateService(
+                serviceId, request.name(), request.requiredInputField(),
+                request.minAmount(), request.maxAmount());
+        auditService.record(actor, "UPDATE_SERVICE", serviceId.toString(), "Updated service");
+        return result;
     }
 
     @PatchMapping("/services/{serviceId}/disable")
-    public BillerServiceItem disableService(@PathVariable UUID serviceId) {
-        return catalogService.disableService(serviceId);
+    public BillerServiceItem disableService(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                            @PathVariable UUID serviceId) {
+        BillerServiceItem result = catalogService.disableService(serviceId);
+        auditService.record(actor, "DISABLE_SERVICE", serviceId.toString(), "Disabled service");
+        return result;
     }
 
     @PutMapping("/services/{serviceId}/fee-config")
-    public ServiceFeeConfig configureFee(@PathVariable UUID serviceId, @RequestBody FeeConfigRequest request) {
-        if (request == null) {
-            throw new IllegalArgumentException("Fee config request body is required");
-        }
+    public ServiceFeeConfig configureFee(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                         @PathVariable UUID serviceId,
+                                         @RequestBody FeeConfigRequest request) {
         ServiceFeeConfig config = new ServiceFeeConfig(serviceId, request.strategyType());
         config.setFixedAmount(request.fixedAmount());
         config.setPercentageRate(request.percentageRate());
@@ -114,20 +115,46 @@ public class BillerAdminController {
         config.setUpperTierFee(request.upperTierFee());
         config.setAgentCommissionRate(request.agentCommissionRate());
         config.setPromoWindow(request.promoStart(), request.promoEnd());
-        return feeService.saveOrUpdateConfig(config);
+        ServiceFeeConfig result = feeService.saveOrUpdateConfig(config);
+        auditService.record(actor, "UPDATE_FEE_CONFIG", serviceId.toString(), "Fee config changed");
+        return result;
     }
 
     @PatchMapping("/services/{serviceId}/promotion")
-    public ServiceFeeConfig updatePromotion(@PathVariable UUID serviceId,
+    public ServiceFeeConfig updatePromotion(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                            @PathVariable UUID serviceId,
                                             @RequestParam(required = false) Instant promoStart,
                                             @RequestParam(required = false) Instant promoEnd) {
-        return feeService.updatePromotion(serviceId, promoStart, promoEnd);
+        ServiceFeeConfig result = feeService.updatePromotion(serviceId, promoStart, promoEnd);
+        auditService.record(actor, "UPDATE_SERVICE_PROMO", serviceId.toString(), "Service promotion changed");
+        return result;
+    }
+
+    @GetMapping("/limits")
+    public SystemLimitConfig getLimits() {
+        return limitService.getCurrentLimits();
+    }
+
+    @PutMapping("/limits")
+    public SystemLimitConfig updateLimits(@RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
+                                          @RequestBody SystemLimitConfig request) {
+        SystemLimitConfig result = limitService.updateLimits(request);
+        auditService.record(actor, "UPDATE_LIMITS", "DEFAULT", "Limits changed");
+        return result;
     }
 
     @GetMapping("/reports/daily")
     public DailyReportResponse getDailyReport(
+            @RequestHeader(value = USER, defaultValue = "ADMIN") String actor,
             @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate date) {
-        LocalDate targetDate = (date != null) ? date : LocalDate.now();
-        return reportingService.generateDailyReport(targetDate);
+        LocalDate target = (date != null) ? date : LocalDate.now();
+        DailyReportResponse report = reportingService.generateDailyReport(target);
+        auditService.record(actor, "VIEW_DAILY_REPORT", target.toString(), "Viewed daily report");
+        return report;
+    }
+
+    @GetMapping("/audit-logs")
+    public List<CatalogAuditLog> getAuditLogs() {
+        return auditService.listAll();
     }
 }

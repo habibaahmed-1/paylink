@@ -6,6 +6,7 @@ import org.springframework.stereotype.Service;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDate;
+import java.util.Map;
 
 @Service
 public class ReportingService {
@@ -33,6 +34,7 @@ public class ReportingService {
         BigDecimal fees = normalize(metrics.totalFeesCollected());
         BigDecimal commissions = normalize(metrics.totalAgentCommissions());
         BigDecimal netRevenue = fees.subtract(commissions).setScale(2, RoundingMode.HALF_UP);
+        Map<String, Long> failures = metrics.failuresByBiller() != null ? metrics.failuresByBiller() : Map.of();
 
         return new DailyReportResponse(
                 date,
@@ -40,7 +42,8 @@ public class ReportingService {
                 volume,
                 fees,
                 commissions,
-                netRevenue
+                netRevenue,
+                failures
         );
     }
 

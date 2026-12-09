@@ -9,6 +9,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.NoSuchElementException;
 import java.util.UUID;
@@ -144,6 +145,18 @@ public class BillerCatalogService {
             throw new IllegalStateException("SERVICE_DISABLED: biller is disabled");
         }
         return service;
+    }
+
+    @Transactional
+    public Biller updateBillerPromotion(String billerCode, Instant promoStart, Instant promoEnd) {
+        validateText(billerCode, "Biller code is required");
+        Biller biller = billerRepository.findById(billerCode.trim())
+                .orElseThrow(() -> new NoSuchElementException("Biller not found: " + billerCode));
+        if (promoStart != null && promoEnd != null && promoEnd.isBefore(promoStart)) {
+            throw new IllegalArgumentException("Promo end must be after promo start");
+        }
+        biller.setPromoWindow(promoStart, promoEnd);
+        return billerRepository.save(biller);
     }
 
     private void validateText(String value, String message) {

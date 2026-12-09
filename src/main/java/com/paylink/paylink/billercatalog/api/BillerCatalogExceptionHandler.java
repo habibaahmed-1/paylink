@@ -35,4 +35,15 @@ public class BillerCatalogExceptionHandler {
         );
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(body);
     }
+
+    @ExceptionHandler(IllegalStateException.class)
+    public ResponseEntity<ErrorResponse> handleConflict(IllegalStateException ex) {
+        ErrorResponse body = new ErrorResponse(
+                Instant.now().toString(),
+                409,
+                "SERVICE_DISABLED",
+                ex.getMessage()
+        );
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(body);
+    }
 }
