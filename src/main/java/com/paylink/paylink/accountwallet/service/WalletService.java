@@ -1,11 +1,12 @@
 package com.paylink.paylink.accountwallet.service;
 
+import java.math.BigDecimal;
+import java.util.Optional;
+
 import com.paylink.paylink.accountwallet.domain.LedgerEntry;
 import com.paylink.paylink.accountwallet.domain.WalletBalance;
 import com.paylink.paylink.accountwallet.repository.LedgerEntryRepository;
 import com.paylink.paylink.shared.contracts.WalletPort;
-
-import java.math.BigDecimal;
 
 public class WalletService implements WalletPort {
 
@@ -51,12 +52,47 @@ public class WalletService implements WalletPort {
         throw new UnsupportedOperationException("Not implemented yet");
     }
 
-    @Override
+        @Override
     public boolean creditWallet(
-        Long walletId,
-        BigDecimal amount,
-        String reference
+            Long walletId,
+            BigDecimal amount,
+            String reference
     ) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (amount == null || amount.signum() <= 0) {
+            return false;
+        }
+
+        if (walletId == null || reference == null
+                || reference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> existingEntry =
+                ledgerRepository
+                        .findByReferenceAndOperationType(
+                                reference, "CREDIT"
+                        );
+
+        if (existingEntry.isPresent()) {
+
+            LedgerEntry entry = existingEntry.get();
+
+            return entry.walletId().equals(walletId)
+                    && entry.availableDelta()
+                            .compareTo(amount) == 0;
+        }
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                amount,
+                new BigDecimal("0.00"),
+                "CREDIT",
+                reference
+        );
+
+        ledgerRepository.append(entry);
+
+        return true;
     }
 }
