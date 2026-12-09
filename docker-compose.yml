@@ -8,11 +8,58 @@ services:
       POSTGRES_PASSWORD: paylink
     ports:
       - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U paylink"]
       interval: 5s
       timeout: 5s
       retries: 5
+
+  electroco-mock:
+    build: ./mock-billers/electroco-mock
+    container_name: paylink-electroco-mock
+    environment:
+      MOCK_DELAY_MS: ${ELECTROCO_DELAY_MS:-0}
+      MOCK_FORCE_FAIL: ${ELECTROCO_FORCE_FAIL:-false}
+    ports:
+      - "8081:8081"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8081/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  aquaco-mock:
+    build: ./mock-billers/aquaco-mock
+    container_name: paylink-aquaco-mock
+    environment:
+      MOCK_DELAY_SEC: ${AQUACO_DELAY_SEC:-2.0}
+      MOCK_FORCE_FAIL: ${AQUACO_FORCE_FAIL:-false}
+    ports:
+      - "8082:8082"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8082/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
+
+  topupnet-mock:
+    build: ./mock-billers/topupnet-mock
+    container_name: paylink-topupnet-mock
+    environment:
+      PAYLINK_CALLBACK_URL: http://app:8080/callbacks/topupnet
+      MOCK_CALLBACK_DELAY_SEC: ${TOPUPNET_CALLBACK_DELAY_SEC:-1.0}
+      MOCK_SEND_CALLBACK: ${TOPUPNET_SEND_CALLBACK:-true}
+      MOCK_DUPLICATE_CALLBACK: ${TOPUPNET_DUPLICATE_CALLBACK:-false}
+      MOCK_FORCE_FAIL: ${TOPUPNET_FORCE_FAIL:-false}
+    ports:
+      - "8083:8083"
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8083/health')"]
+      interval: 10s
+      timeout: 3s
+      retries: 3
 
   app:
     build: .
@@ -23,6 +70,24 @@ services:
       SPRING_DATASOURCE_URL: jdbc:postgresql://db:5432/paylink
       SPRING_DATASOURCE_USERNAME: paylink
       SPRING_DATASOURCE_PASSWORD: paylink
+      ELECTROCO_BASE_URL: http://electroco-mock:8081
+      AQUACO_BASE_URL: http://aquaco-mock:8082
+      TOPUPNET_BASE_URL: http://topupnet-mock:8083
     depends_on:
       db:
         condition: service_healthy
+      electroco-mock:
+        condition: service_healthy
+      aquaco-mock:
+        condition: service_healthy
+      topupnet-mock:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q UP || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+volumes:
+  pgdata:
