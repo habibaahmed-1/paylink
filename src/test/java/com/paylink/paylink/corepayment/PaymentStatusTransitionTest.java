@@ -1,4 +1,6 @@
-package com.paylink.paylink.payment.domain;
+package com.paylink.paylink.corepayment;
+
+import com.paylink.paylink.corepayment.domain.PaymentStatus;
 
 import org.junit.jupiter.api.Test;
 

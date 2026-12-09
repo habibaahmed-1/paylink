@@ -1,4 +1,4 @@
-package com.paylink.paylink.payment.domain;
+package com.paylink.paylink.corepayment.domain;
 
 public enum PaymentStatus {
     INITIATED,
