@@ -1,0 +1,53 @@
+package com.paylink.paylink.corepayment.domain;
+
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertThrows;
+
+class PaymentTest {
+
+    private Payment newPayment() {
+        return new Payment(new BigDecimal("350.00"), new BigDecimal("2.50"));
+    }
+
+    @Test
+    void newPaymentStartsAsInitiated() {
+        assertEquals(PaymentStatus.INITIATED, newPayment().getStatus());
+    }
+
+    @Test
+    void totalToHoldIsAmountPlusFee() {
+        BigDecimal total = newPayment().totalToHold();
+        assertEquals(0, new BigDecimal("352.50").compareTo(total));
+    }
+
+    @Test
+    void moveToAllowedStatusChangesStatus() {
+        Payment payment = newPayment();
+        payment.moveTo(PaymentStatus.FUNDS_HELD);
+        assertEquals(PaymentStatus.FUNDS_HELD, payment.getStatus());
+    }
+
+    @Test
+    void moveToNotAllowedStatusThrowsAndKeepsStatus() {
+        Payment payment = newPayment();
+        assertThrows(IllegalStateException.class,
+                () -> payment.moveTo(PaymentStatus.COMPLETED));
+        assertEquals(PaymentStatus.INITIATED, payment.getStatus());
+    }
+
+    @Test
+    void amountMustBePositive() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Payment(BigDecimal.ZERO, new BigDecimal("2.50")));
+    }
+
+    @Test
+    void feeCannotBeNegative() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Payment(new BigDecimal("350.00"), new BigDecimal("-1")));
+    }
+}
