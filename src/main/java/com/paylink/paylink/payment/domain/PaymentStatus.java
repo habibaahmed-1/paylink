@@ -1,0 +1,23 @@
+package com.paylink.paylink.payment.domain;
+
+public enum PaymentStatus {
+    INITIATED,
+    FUNDS_HELD,
+    SENT_TO_BILLER,
+    COMPLETED,
+    FAILED,
+    UNKNOWN,
+    REJECTED,
+    REFUNDED;
+
+    public boolean canMoveTo(PaymentStatus next) {
+        return switch (this) {
+            case INITIATED -> next == FUNDS_HELD || next == REJECTED;
+            case FUNDS_HELD -> next == SENT_TO_BILLER;
+            case SENT_TO_BILLER -> next == COMPLETED || next == FAILED || next == UNKNOWN;
+            case UNKNOWN -> next == COMPLETED || next == FAILED;
+            case FAILED -> next == REFUNDED;
+            case COMPLETED, REJECTED, REFUNDED -> false;
+        };
+    }
+}
