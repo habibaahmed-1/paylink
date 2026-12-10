@@ -1,0 +1,45 @@
+package com.paylink.paylink.corepayment.domain;
+
+import java.math.BigDecimal;
+
+public class Payment {
+
+    private final BigDecimal amount;
+    private final BigDecimal fee;
+    private PaymentStatus status = PaymentStatus.INITIATED;
+
+    public Payment(BigDecimal amount, BigDecimal fee) {
+        if (amount == null || amount.signum() <= 0) {
+            throw new IllegalArgumentException("Amount must be positive");
+        }
+        if (fee == null || fee.signum() < 0) {
+            throw new IllegalArgumentException("Fee must not be negative");
+        }
+        this.amount = amount;
+        this.fee = fee;
+    }
+
+    public BigDecimal getAmount() {
+        return amount;
+    }
+
+    public BigDecimal getFee() {
+        return fee;
+    }
+
+    public PaymentStatus getStatus() {
+        return status;
+    }
+
+    public BigDecimal totalToHold() {
+        return amount.add(fee);
+    }
+
+    public void moveTo(PaymentStatus next) {
+        if (!status.canMoveTo(next)) {
+            throw new IllegalStateException(
+                    "Cannot move payment from " + status + " to " + next);
+        }
+        this.status = next;
+    }
+}
