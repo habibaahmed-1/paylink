@@ -3,20 +3,28 @@ package com.paylink.paylink.corepayment.domain;
 import java.math.BigDecimal;
 
 public class Payment {
-
     private final BigDecimal amount;
     private final BigDecimal fee;
+    private final Long walletId;
     private PaymentStatus status = PaymentStatus.INITIATED;
 
-    public Payment(BigDecimal amount, BigDecimal fee) {
+    public Payment(Long walletId, BigDecimal amount, BigDecimal fee) {
+        if (walletId == null) {
+            throw new IllegalArgumentException("Wallet is required");
+        }
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Amount must be positive");
         }
         if (fee == null || fee.signum() < 0) {
             throw new IllegalArgumentException("Fee must not be negative");
         }
+        this.walletId = walletId;
         this.amount = amount;
         this.fee = fee;
+    }
+
+    public Long getWalletId() {
+        return walletId;
     }
 
     public BigDecimal getAmount() {
