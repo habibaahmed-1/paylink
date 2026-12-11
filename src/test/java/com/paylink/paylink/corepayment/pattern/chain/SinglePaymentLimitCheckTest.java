@@ -1,6 +1,5 @@
 package com.paylink.paylink.corepayment.pattern.chain;
 
-
 import com.paylink.paylink.corepayment.domain.Payment;
 import org.junit.jupiter.api.Test;
 
@@ -12,11 +11,11 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SinglePaymentLimitCheckTest {
 
-    private final SinglePaymentLimitCheck check =
-            new SinglePaymentLimitCheck(new BigDecimal("5.00"), new BigDecimal("10000.00"));
+    private final SinglePaymentLimitCheck check = new SinglePaymentLimitCheck(new BigDecimal("5.00"),
+            new BigDecimal("10000.00"));
 
     private Payment paymentOf(String amount) {
-        return new Payment(new BigDecimal(amount), new BigDecimal("2.50"));
+        return new Payment(1L, new BigDecimal(amount), new BigDecimal("2.50"));
     }
 
     @Test

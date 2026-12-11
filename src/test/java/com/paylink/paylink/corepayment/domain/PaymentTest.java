@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PaymentTest {
 
     private Payment newPayment() {
-        return new Payment(new BigDecimal("350.00"), new BigDecimal("2.50"));
+        return new Payment(1L, new BigDecimal("350.00"), new BigDecimal("2.50"));
     }
 
     @Test
@@ -42,12 +42,23 @@ class PaymentTest {
     @Test
     void amountMustBePositive() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment(BigDecimal.ZERO, new BigDecimal("2.50")));
+                () -> new Payment(1L, BigDecimal.ZERO, new BigDecimal("2.50")));
     }
 
     @Test
     void feeCannotBeNegative() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment(new BigDecimal("350.00"), new BigDecimal("-1")));
+                () -> new Payment(1L, new BigDecimal("350.00"), new BigDecimal("-1")));
+    }
+
+    @Test
+    void keepsTheWalletThatPays() {
+        assertEquals(1L, newPayment().getWalletId());
+    }
+
+    @Test
+    void walletIsRequired() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Payment(null, new BigDecimal("350.00"), new BigDecimal("2.50")));
     }
 }
