@@ -53,7 +53,7 @@ class ElectroCoAdapterIT {
 
     @Test
     void timesOutThenFindsTheOriginalPayment() {
-        var adapter = new ElectroCoAdapter("http://localhost:8081");
+        var adapter = new ElectroCoAdapter("http://localhost:8082");
         String reference = "PAY-TIMEOUT-" + UUID.randomUUID();
 
         var payment = new BillerPayment(
