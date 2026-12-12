@@ -8,10 +8,19 @@ import java.math.BigDecimal;
 public class FakeWalletPort implements WalletPort {
 
     public boolean holdResult = true;
+    public boolean captureResult = true;
+    public boolean releaseResult = true;
+
     public int holdCalls = 0;
     public Long heldWalletId;
     public BigDecimal heldAmount;
     public String heldReference;
+
+    public int captureCalls = 0;
+    public String capturedReference;
+
+    public int releaseCalls = 0;
+    public String releasedReference;
 
     @Override
     public WalletBalance getBalance(Long walletId) {
@@ -29,12 +38,16 @@ public class FakeWalletPort implements WalletPort {
 
     @Override
     public boolean captureHeldFunds(String paymentReference) {
-        return true;
+        captureCalls++;
+        capturedReference = paymentReference;
+        return captureResult;
     }
 
     @Override
     public boolean releaseHeldFunds(String paymentReference) {
-        return true;
+        releaseCalls++;
+        releasedReference = paymentReference;
+        return releaseResult;
     }
 
     @Override
