@@ -81,4 +81,21 @@ class JpaPaymentRepositoryAdapterTest {
         assertEquals(3, adapter.countPaymentsSince(wallet, Instant.now().minusSeconds(60)));
         assertEquals(0, adapter.countPaymentsSince(wallet, Instant.now().plusSeconds(60)));
     }
+
+    @Test
+    void historyIsNewestFirstForTheWallet() {
+        Long wallet = 987654323L;
+        Payment first = newPayment(wallet);
+        Payment second = newPayment(wallet);
+        adapter.save(first);
+        adapter.save(second);
+        adapter.save(newPayment(987654324L));
+        flushAndClear();
+
+        java.util.List<Payment> history = adapter.findByWalletIdNewestFirst(wallet);
+
+        assertEquals(2, history.size());
+        assertEquals(second.getPaymentReference(), history.get(0).getPaymentReference());
+        assertEquals(first.getPaymentReference(), history.get(1).getPaymentReference());
+    }
 }
