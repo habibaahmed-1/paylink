@@ -26,6 +26,9 @@ public class Payment {
     @Column(name = "wallet_id", nullable = false)
     private Long walletId;
 
+    @Column(name = "customer_id", nullable = false)
+    private Long customerId;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -43,12 +46,16 @@ public class Payment {
         // required by JPA
     }
 
-    public Payment(String paymentReference, Long walletId, BigDecimal amount, BigDecimal fee) {
+    public Payment(String paymentReference, Long walletId, Long customerId,
+                    BigDecimal amount, BigDecimal fee) {
         if (paymentReference == null || paymentReference.isBlank()) {
             throw new IllegalArgumentException("Payment reference is required");
         }
         if (walletId == null) {
             throw new IllegalArgumentException("Wallet is required");
+        }
+        if (customerId == null) {
+            throw new IllegalArgumentException("Customer is required");
         }
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Amount must be positive");
@@ -58,8 +65,13 @@ public class Payment {
         }
         this.paymentReference = paymentReference;
         this.walletId = walletId;
+        this.customerId = customerId;
         this.amount = amount;
         this.fee = fee;
+    }
+
+    public Long getCustomerId() {
+        return customerId;
     }
 
     public Long getId() {

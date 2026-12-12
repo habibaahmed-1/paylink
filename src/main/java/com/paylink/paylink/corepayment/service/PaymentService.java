@@ -43,7 +43,8 @@ public class PaymentService {
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
         BigDecimal fee = feePort.calculateFee(command.serviceId(), command.amount());
         Payment payment = new Payment(
-                referenceSupplier.get(), command.walletId(), command.amount(), fee);
+                referenceSupplier.get(), command.walletId(), command.customerId(),
+                command.amount(), fee);
 
         CheckResult check = checksService.checkFraudRules(payment);
         if (!check.passed()) {
