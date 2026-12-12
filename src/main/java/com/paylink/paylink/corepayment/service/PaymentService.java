@@ -23,6 +23,7 @@ public class PaymentService {
     private final PaymentChecksService checksService;
     private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
+    private final PaymentSettlement settlement;
 
     public PaymentService(FeePort feePort,
                           WalletPort walletPort,
@@ -36,6 +37,7 @@ public class PaymentService {
         this.checksService = checksService;
         this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
+        this.settlement = new PaymentSettlement(walletPort);
     }
 
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
@@ -84,21 +86,17 @@ public class PaymentService {
     }
 
     private InitiatePaymentResult complete(Payment payment) {
-        payment.moveTo(PaymentStatus.COMPLETED);
-        walletPort.captureHeldFunds(payment.getPaymentReference());
+        settlement.complete(payment);
         return InitiatePaymentResult.accepted(payment);
     }
 
     private InitiatePaymentResult failAndRefund(Payment payment, BillerOutcome outcome) {
-        payment.moveTo(PaymentStatus.FAILED);
-        if (walletPort.releaseHeldFunds(payment.getPaymentReference())) {
-            payment.moveTo(PaymentStatus.REFUNDED);
-        }
+        settlement.failAndRefund(payment);
         return InitiatePaymentResult.rejected(payment, outcome.reasonCode());
     }
 
     private InitiatePaymentResult markUnknown(Payment payment) {
-        payment.moveTo(PaymentStatus.UNKNOWN);
+        settlement.markUnknown(payment);
         return InitiatePaymentResult.accepted(payment);
     }
 }
