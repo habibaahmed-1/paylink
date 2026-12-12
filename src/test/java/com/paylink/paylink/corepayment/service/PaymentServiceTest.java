@@ -44,7 +44,7 @@ class PaymentServiceTest {
 
     private InitiatePaymentCommand command(String amount) {
         return new InitiatePaymentCommand(
-                1L, serviceId, "12345678", new BigDecimal(amount), Map.of());
+                1L, 1L, serviceId, "12345678", new BigDecimal(amount), Map.of());
     }
 
     private InitiatePaymentResult pay(String amount) {

@@ -26,7 +26,7 @@ class JpaPaymentRepositoryAdapterTest {
     private EntityManager entityManager;
 
     private Payment newPayment(Long walletId) {
-        return new Payment("PAY-" + UUID.randomUUID(), walletId,
+        return new Payment("PAY-" + UUID.randomUUID(), walletId, 1L,
                 new BigDecimal("350.00"), new BigDecimal("2.50"));
     }
 
@@ -100,7 +100,7 @@ class JpaPaymentRepositoryAdapterTest {
     }
 
     private Payment paymentOf(Long walletId, String amount) {
-        return new Payment("PAY-" + UUID.randomUUID(), walletId,
+        return new Payment("PAY-" + UUID.randomUUID(), walletId, 1L,
                 new BigDecimal(amount), new BigDecimal("2.50"));
     }
 

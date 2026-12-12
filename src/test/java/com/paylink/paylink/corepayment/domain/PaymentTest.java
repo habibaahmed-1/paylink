@@ -10,7 +10,7 @@ import static org.junit.jupiter.api.Assertions.assertThrows;
 class PaymentTest {
 
     private Payment newPayment() {
-        return new Payment("PAY-1001", 1L, new BigDecimal("350.00"), new BigDecimal("2.50"));
+        return new Payment("PAY-1001", 1L, 1L, new BigDecimal("350.00"), new BigDecimal("2.50"));
     }
 
     @Test
@@ -42,13 +42,13 @@ class PaymentTest {
     @Test
     void amountMustBePositive() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment("PAY-1001", 1L, BigDecimal.ZERO, new BigDecimal("2.50")));
+                () -> new Payment("PAY-1001", 1L, 1L, BigDecimal.ZERO, new BigDecimal("2.50")));
     }
 
     @Test
     void feeCannotBeNegative() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment("PAY-1001", 1L, new BigDecimal("350.00"), new BigDecimal("-1")));
+                () -> new Payment("PAY-1001", 1L, 1L, new BigDecimal("350.00"), new BigDecimal("-1")));
     }
 
     @Test
@@ -59,7 +59,7 @@ class PaymentTest {
     @Test
     void walletIsRequired() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment("PAY-1001", null, new BigDecimal("350.00"), new BigDecimal("2.50")));
+                () -> new Payment("PAY-1001", null, 1L, new BigDecimal("350.00"), new BigDecimal("2.50")));
     }
 
     @Test
@@ -70,6 +70,18 @@ class PaymentTest {
     @Test
     void paymentReferenceIsRequired() {
         assertThrows(IllegalArgumentException.class,
-                () -> new Payment(" ", 1L, new BigDecimal("350.00"), new BigDecimal("2.50")));
+                () -> new Payment(" ", 1L, 1L, new BigDecimal("350.00"), new BigDecimal("2.50")));
+    }
+
+    @Test
+    void keepsTheCustomer() {
+        assertEquals(1L, newPayment().getCustomerId());
+    }
+
+    @Test
+    void customerIsRequired() {
+        assertThrows(IllegalArgumentException.class,
+                () -> new Payment("PAY-1001", 1L, null,
+                        new BigDecimal("350.00"), new BigDecimal("2.50")));
     }
 }
