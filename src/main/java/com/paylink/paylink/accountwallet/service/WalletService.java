@@ -81,9 +81,49 @@ public class WalletService implements WalletPort {
         return true;
     }
 
+  
     @Override
     public boolean captureHeldFunds(String paymentReference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (paymentReference == null
+                || paymentReference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> holdEntry =
+                ledgerRepository.findByReferenceAndOperationType(
+                        paymentReference, "HOLD"
+                );
+
+        if (holdEntry.isEmpty()) {
+            return false;
+        }
+
+        if (ledgerRepository.findByReferenceAndOperationType(
+                paymentReference, "RELEASE"
+        ).isPresent()) {
+            return false;
+        }
+
+        if (ledgerRepository.findByReferenceAndOperationType(
+                paymentReference, "CAPTURE"
+        ).isPresent()) {
+            return true;
+        }
+
+        LedgerEntry hold = holdEntry.get();
+
+        LedgerEntry captureEntry = new LedgerEntry(
+                hold.walletId(),
+                ZERO_BALANCE,
+                hold.heldDelta().negate(),
+                "CAPTURE",
+                paymentReference
+        );
+
+        ledgerRepository.append(captureEntry);
+
+        return true;
     }
 
     @Override
