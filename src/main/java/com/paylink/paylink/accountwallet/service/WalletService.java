@@ -35,11 +35,50 @@ public class WalletService implements WalletPort {
     }
     @Override
     public boolean holdFunds(
-        Long walletId,
-        BigDecimal amount,
-        String paymentReference
+            Long walletId,
+            BigDecimal amount,
+            String paymentReference
     ) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (amount == null || amount.signum() <= 0) {
+            return false;
+        }
+
+        if (walletId == null || paymentReference == null
+                || paymentReference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> existingEntry =
+                ledgerRepository.findByReferenceAndOperationType(
+                        paymentReference, "HOLD"
+                );
+
+        if (existingEntry.isPresent()) {
+
+            LedgerEntry entry = existingEntry.get();
+
+            return entry.walletId().equals(walletId)
+                    && entry.heldDelta().compareTo(amount) == 0;
+        }
+
+        WalletBalance balance = getBalance(walletId);
+
+        if (balance.availableBalance().compareTo(amount) < 0) {
+            return false;
+        }
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                amount.negate(),
+                amount,
+                "HOLD",
+                paymentReference
+        );
+
+        ledgerRepository.append(entry);
+
+        return true;
     }
 
     @Override
