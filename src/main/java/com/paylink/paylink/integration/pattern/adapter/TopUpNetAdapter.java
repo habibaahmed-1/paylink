@@ -5,6 +5,7 @@ import com.paylink.paylink.integration.ports.BillerBill;
 import com.paylink.paylink.integration.ports.BillerInquiry;
 import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -21,10 +22,14 @@ public class TopUpNetAdapter implements BillerAdapter {
 
     private final RestClient client;
 
+    @Autowired
     public TopUpNetAdapter(
-            RestClient.Builder builder,
             @Value("${TOPUPNET_BASE_URL:http://localhost:8083}") String baseUrl
     ) {
+        this(RestClient.builder(), baseUrl);
+    }
+
+    public TopUpNetAdapter(RestClient.Builder builder, String baseUrl) {
         this.client = builder.baseUrl(baseUrl).build();
     }
 
@@ -60,6 +65,7 @@ public class TopUpNetAdapter implements BillerAdapter {
                     && "accepted".equals(result.status())) {
                 return outcome(BillerOutcome.Kind.PENDING);
             }
+
             return outcome(BillerOutcome.Kind.TRANSPORT_ERROR);
         } catch (RestClientException ex) {
             return connectionFailure(ex);
@@ -90,7 +96,8 @@ public class TopUpNetAdapter implements BillerAdapter {
     }
 
     private static boolean matchesReference(TopUpResponse response, String expected) {
-        return response != null && expected != null
+        return response != null
+                && expected != null
                 && expected.equals(response.paymentReference());
     }
 
@@ -106,5 +113,6 @@ public class TopUpNetAdapter implements BillerAdapter {
     }
 
     private record TopUpRequest(String paymentReference, String mobileNumber, String amount) {}
+
     private record TopUpResponse(String paymentReference, String status) {}
 }
