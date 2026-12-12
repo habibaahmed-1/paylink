@@ -8,6 +8,9 @@ import java.math.BigDecimal;
 import java.util.Map;
 import java.util.UUID;
 
+import com.paylink.paylink.integration.ports.BillerOutcome;
+import com.paylink.paylink.integration.ports.BillerPayment;
+
 import static org.junit.jupiter.api.Assertions.assertEquals;
 
 class AquaCoAdapterIT {
@@ -24,5 +27,22 @@ class AquaCoAdapterIT {
 
         assertEquals("W-1001", bill.billerAccountRef());
         assertEquals(new BigDecimal("100.00"), bill.billAmount());
+    }
+
+    @Test
+    void confirmsWaterPaymentAndReturnsProviderReference() {
+        var adapter = new AquaCoAdapter("http://localhost:8082");
+        var payment = new BillerPayment(
+                "PAY-AQUA-" + UUID.randomUUID(),
+                "W-1001",
+                new BigDecimal("100.00"),
+                Map.of()
+        );
+
+        var outcome = adapter.submitPayment(payment);
+
+        assertEquals(BillerOutcome.Kind.CONFIRMED, outcome.kind());
+        org.junit.jupiter.api.Assertions.assertNotNull(outcome.externalReference());
+        org.junit.jupiter.api.Assertions.assertTrue(outcome.externalReference().startsWith("AQ-"));
     }
 }
