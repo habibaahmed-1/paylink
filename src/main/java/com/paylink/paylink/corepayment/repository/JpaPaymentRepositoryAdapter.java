@@ -50,4 +50,9 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepository, PaymentAc
         BigDecimal total = jpa.sumAmountSince(walletId, since, counted);
         return total == null ? BigDecimal.ZERO : total;
     }
+
+    @Override
+    public Optional<Payment> findByCustomerIdAndIdempotencyKey(Long customerId, String idempotencyKey) {
+        return jpa.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
+    }
 }

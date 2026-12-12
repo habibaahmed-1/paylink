@@ -42,6 +42,15 @@ public class Payment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
+    @Column(name = "reason_code", length = 64)
+    private String reasonCode;
+
     protected Payment() {
         // required by JPA
     }
@@ -112,5 +121,29 @@ public class Payment {
                     "Cannot move payment from " + status + " to " + next);
         }
         this.status = next;
+    }
+
+    public void attachIdempotency(String idempotencyKey, String requestFingerprint) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+        this.idempotencyKey = idempotencyKey;
+        this.requestFingerprint = requestFingerprint;
+    }
+
+    public void recordReason(String reasonCode) {
+        this.reasonCode = reasonCode;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
+    }
+
+    public String getReasonCode() {
+        return reasonCode;
     }
 }

@@ -23,5 +23,7 @@ public interface SpringDataPaymentRepository extends JpaRepository<Payment, Long
             + "where p.walletId = :walletId and p.createdAt >= :since and p.status in :statuses")
     BigDecimal sumAmountSince(@Param("walletId") Long walletId,
                             @Param("since") Instant since,
-                            @Param("statuses") Collection<PaymentStatus> statuses);
+            @Param("statuses") Collection<PaymentStatus> statuses);
+                            
+    Optional<Payment> findByCustomerIdAndIdempotencyKey(Long customerId, String idempotencyKey);
 }
