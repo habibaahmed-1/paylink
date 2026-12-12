@@ -3,10 +3,15 @@ package com.paylink.paylink.corepayment.service;
 import com.paylink.paylink.corepayment.domain.Payment;
 import com.paylink.paylink.corepayment.domain.PaymentStatus;
 import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
+import com.paylink.paylink.integration.ports.BillerAdapter;
+import com.paylink.paylink.integration.ports.BillerOutcome;
+import com.paylink.paylink.integration.ports.BillerPayment;
 import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
 import java.math.BigDecimal;
+import java.util.UUID;
+import java.util.function.Function;
 import java.util.function.Supplier;
 
 public class PaymentService {
@@ -14,15 +19,18 @@ public class PaymentService {
     private final FeePort feePort;
     private final WalletPort walletPort;
     private final PaymentChecksService checksService;
+    private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
 
     public PaymentService(FeePort feePort,
                           WalletPort walletPort,
                           PaymentChecksService checksService,
+                          Function<UUID, BillerAdapter> adapterForService,
                           Supplier<String> referenceSupplier) {
         this.feePort = feePort;
         this.walletPort = walletPort;
         this.checksService = checksService;
+        this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
     }
 
@@ -45,6 +53,43 @@ public class PaymentService {
         }
 
         payment.moveTo(PaymentStatus.FUNDS_HELD);
+        payment.moveTo(PaymentStatus.SENT_TO_BILLER);
+
+        BillerAdapter adapter = adapterForService.apply(command.serviceId());
+        BillerOutcome outcome = adapter.submitPayment(new BillerPayment(
+                payment.getPaymentReference(),
+                command.billerAccountRef(),
+                command.amount(),
+                command.fields()));
+
+        return applyOutcome(payment, outcome);
+    }
+
+    private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
+        return switch (outcome.kind()) {
+            case CONFIRMED -> complete(payment);
+            case REFUSED -> failAndRefund(payment, outcome);
+            case PENDING -> InitiatePaymentResult.accepted(payment);
+            case TIMEOUT, TRANSPORT_ERROR -> markUnknown(payment);
+        };
+    }
+
+    private InitiatePaymentResult complete(Payment payment) {
+        payment.moveTo(PaymentStatus.COMPLETED);
+        walletPort.captureHeldFunds(payment.getPaymentReference());
+        return InitiatePaymentResult.accepted(payment);
+    }
+
+    private InitiatePaymentResult failAndRefund(Payment payment, BillerOutcome outcome) {
+        payment.moveTo(PaymentStatus.FAILED);
+        if (walletPort.releaseHeldFunds(payment.getPaymentReference())) {
+            payment.moveTo(PaymentStatus.REFUNDED);
+        }
+        return InitiatePaymentResult.rejected(payment, outcome.reasonCode());
+    }
+
+    private InitiatePaymentResult markUnknown(Payment payment) {
+        payment.moveTo(PaymentStatus.UNKNOWN);
         return InitiatePaymentResult.accepted(payment);
     }
 }
