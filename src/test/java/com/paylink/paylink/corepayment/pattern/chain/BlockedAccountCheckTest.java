@@ -15,8 +15,8 @@ class BlockedAccountCheckTest {
     private final FakeAccountAccessPort access = new FakeAccountAccessPort();
     private final BlockedAccountCheck check = new BlockedAccountCheck(access);
     private final Payment payment =
-            new Payment("PAY-1001", 1L, new BigDecimal("50.00"), new BigDecimal("2.50"));
-
+            new Payment("PAY-1001", 1L, 1L, new BigDecimal("50.00"), new BigDecimal("2.50"));
+    
     @Test
     void passesWhenTheAccountIsNotBlocked() {
         assertTrue(check.check(payment).passed());
@@ -24,7 +24,7 @@ class BlockedAccountCheckTest {
 
     @Test
     void rejectsWhenTheAccountIsBlocked() {
-        access.blocked = true;
+        access.restricted = true;
 
         CheckResult result = check.check(payment);
 

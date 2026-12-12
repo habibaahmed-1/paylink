@@ -4,6 +4,8 @@ import com.paylink.paylink.corepayment.domain.Payment;
 import com.paylink.paylink.corepayment.support.FakeAccountAccessPort;
 import com.paylink.paylink.corepayment.support.FakeSystemLimitsPort;
 import com.paylink.paylink.corepayment.support.MutableClock;
+import com.paylink.paylink.shared.contracts.VerificationLevel;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -32,7 +34,7 @@ class DailyLimitCheckTest {
             ZoneId.of("Africa/Cairo"));
 
     private Payment paymentOf(String amount) {
-        return new Payment("PAY-1001", 1L, new BigDecimal(amount), new BigDecimal("2.50"));
+        return new Payment("PAY-1001", 1L, 1L, new BigDecimal(amount), new BigDecimal("2.50"));
     }
 
     @Test
@@ -51,14 +53,14 @@ class DailyLimitCheckTest {
 
     @Test
     void verifiedWalletHasAHigherLimit() {
-        access.verified = true;
+        access.level = VerificationLevel.VERIFIED;
         used.set(new BigDecimal("20000.00"));
         assertTrue(check.check(paymentOf("10000.00")).passed());
     }
 
     @Test
     void verifiedWalletIsRejectedAboveItsLimit() {
-        access.verified = true;
+        access.level = VerificationLevel.VERIFIED;
         used.set(new BigDecimal("25000.00"));
         assertFalse(check.check(paymentOf("5000.01")).passed());
     }
