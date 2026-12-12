@@ -69,4 +69,5 @@ class ElectroCoHandler(BaseHTTPRequestHandler):
         return self._send_json(404, {"error": "Not found"})
 
 if __name__ == "__main__":
-    HTTPServer(("0.0.0.0", 8081), ElectroCoHandler).serve_forever()
+    port = int(os.getenv("ELECTROCO_PORT", "8081"))
+    HTTPServer(("0.0.0.0", port), ElectroCoHandler).serve_forever()
