@@ -12,6 +12,7 @@ public class FakeBillerAdapter implements BillerAdapter {
             new BillerOutcome(BillerOutcome.Kind.CONFIRMED, "EC-9001", null, null);
     public int submitCalls = 0;
     public BillerPayment lastRequest;
+    public Runnable onSubmit = () -> { };
 
     @Override
     public String billerCode() {
@@ -25,6 +26,7 @@ public class FakeBillerAdapter implements BillerAdapter {
 
     @Override
     public BillerOutcome submitPayment(BillerPayment request) {
+        onSubmit.run();
         submitCalls++;
         lastRequest = request;
         return nextOutcome;

@@ -9,6 +9,8 @@ import com.paylink.paylink.corepayment.support.FakeFeePort;
 import com.paylink.paylink.corepayment.support.FakeSystemLimitsPort;
 import com.paylink.paylink.corepayment.support.FakeWalletPort;
 import com.paylink.paylink.integration.ports.BillerOutcome;
+import com.paylink.paylink.corepayment.support.InMemoryPaymentRepository;
+import java.util.concurrent.atomic.AtomicBoolean;
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -26,6 +28,7 @@ class PaymentServiceTest {
     private final FakeWalletPort wallet = new FakeWalletPort();
     private final FakeFeePort feePort = new FakeFeePort();
     private final FakeBillerAdapter biller = new FakeBillerAdapter();
+    private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
     private final UUID serviceId = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private final AtomicInteger counter = new AtomicInteger(1000);
 
@@ -33,6 +36,7 @@ class PaymentServiceTest {
         return new PaymentService(
                 feePort,
                 wallet,
+                repository,
                 new PaymentChecksService(List.of(checks)),
                 id -> biller,
                 () -> "PAY-" + counter.incrementAndGet());
@@ -184,5 +188,34 @@ class PaymentServiceTest {
 
         assertEquals(PaymentStatus.UNKNOWN, result.payment().getStatus());
         assertEquals(0, wallet.releaseCalls);
+    }
+
+    @Test
+    void savesThePaymentBeforeCallingTheBiller() {
+        AtomicBoolean wasSaved = new AtomicBoolean(false);
+        biller.onSubmit = () -> wasSaved.set(
+                repository.findByPaymentReference("PAY-1001").isPresent());
+
+        pay("350.00");
+
+        assertTrue(wasSaved.get());
+    }
+
+    @Test
+    void savesAgainAfterTheBillerAnswers() {
+        pay("350.00");
+
+        assertEquals(2, repository.saveCalls);
+    }
+
+    @Test
+    void savesARejectedPaymentOnce() {
+        wallet.holdResult = false;
+
+        pay("350.00");
+
+        assertEquals(1, repository.saveCalls);
+        assertEquals(PaymentStatus.REJECTED,
+                repository.findByPaymentReference("PAY-1001").orElseThrow().getStatus());
     }
 }
