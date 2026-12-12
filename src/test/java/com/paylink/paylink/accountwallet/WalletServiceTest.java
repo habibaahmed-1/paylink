@@ -218,4 +218,46 @@ class WalletServiceTest {
 
                 verify(repository, never()).append(any());
         }
+        @Test
+        void shouldHoldFundsWhenBalanceIsSufficient() {
+
+                LedgerEntryRepository repository =
+                        mock(LedgerEntryRepository.class);
+
+                WalletService service =
+                        new WalletService(repository);
+
+                when(repository.findByWalletId(1L))
+                        .thenReturn(List.of(
+                                new LedgerEntry(
+                                        1L,
+                                        new BigDecimal("1000.00"),
+                                        new BigDecimal("0.00")
+                                )
+
+                                
+                        ));
+
+                when(repository.findByReferenceAndOperationType(
+                        "PAY-001", "HOLD"
+                )).thenReturn(Optional.empty());
+
+                boolean result = service.holdFunds(
+                        1L,
+                        new BigDecimal("300.00"),
+                        "PAY-001"
+                );
+
+                assertTrue(result);
+
+                verify(repository).append(
+                        new LedgerEntry(
+                                1L,
+                                new BigDecimal("-300.00"),
+                                new BigDecimal("300.00"),
+                                "HOLD",
+                                "PAY-001"
+                        )
+                );
+        }
 }
