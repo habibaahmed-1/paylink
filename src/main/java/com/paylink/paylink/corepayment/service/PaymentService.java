@@ -1,6 +1,7 @@
 package com.paylink.paylink.corepayment.service;
 
 import com.paylink.paylink.corepayment.domain.Payment;
+import com.paylink.paylink.corepayment.domain.PaymentRepository;
 import com.paylink.paylink.corepayment.domain.PaymentStatus;
 import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
 import com.paylink.paylink.integration.ports.BillerAdapter;
@@ -18,17 +19,20 @@ public class PaymentService {
 
     private final FeePort feePort;
     private final WalletPort walletPort;
+    private final PaymentRepository repository;
     private final PaymentChecksService checksService;
     private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
 
     public PaymentService(FeePort feePort,
                           WalletPort walletPort,
+                          PaymentRepository repository,
                           PaymentChecksService checksService,
                           Function<UUID, BillerAdapter> adapterForService,
                           Supplier<String> referenceSupplier) {
         this.feePort = feePort;
         this.walletPort = walletPort;
+        this.repository = repository;
         this.checksService = checksService;
         this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
@@ -42,6 +46,7 @@ public class PaymentService {
         CheckResult check = checksService.checkFraudRules(payment);
         if (!check.passed()) {
             payment.moveTo(PaymentStatus.REJECTED);
+            repository.save(payment);
             return InitiatePaymentResult.rejected(payment, check.reasonCode());
         }
 
@@ -49,11 +54,13 @@ public class PaymentService {
                 payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
         if (!held) {
             payment.moveTo(PaymentStatus.REJECTED);
+            repository.save(payment);
             return InitiatePaymentResult.rejected(payment, "INSUFFICIENT_FUNDS");
         }
 
         payment.moveTo(PaymentStatus.FUNDS_HELD);
         payment.moveTo(PaymentStatus.SENT_TO_BILLER);
+        repository.save(payment);
 
         BillerAdapter adapter = adapterForService.apply(command.serviceId());
         BillerOutcome outcome = adapter.submitPayment(new BillerPayment(
@@ -62,7 +69,9 @@ public class PaymentService {
                 command.amount(),
                 command.fields()));
 
-        return applyOutcome(payment, outcome);
+        InitiatePaymentResult result = applyOutcome(payment, outcome);
+        repository.save(payment);
+        return result;
     }
 
     private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
