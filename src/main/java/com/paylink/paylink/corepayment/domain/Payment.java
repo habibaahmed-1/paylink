@@ -1,14 +1,52 @@
 package com.paylink.paylink.corepayment.domain;
 
-import java.math.BigDecimal;
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.Table;
 
+import java.math.BigDecimal;
+import java.time.Instant;
+
+@Entity
+@Table(name = "payments")
 public class Payment {
-    private final BigDecimal amount;
-    private final BigDecimal fee;
-    private final Long walletId;
+
+    @Id
+    @GeneratedValue(strategy = GenerationType.IDENTITY)
+    private Long id;
+
+    @Column(name = "payment_reference", nullable = false, unique = true, length = 64)
+    private String paymentReference;
+
+    @Column(name = "wallet_id", nullable = false)
+    private Long walletId;
+
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal amount;
+
+    @Column(nullable = false, precision = 19, scale = 2)
+    private BigDecimal fee;
+
+    @Enumerated(EnumType.STRING)
+    @Column(nullable = false, length = 32)
     private PaymentStatus status = PaymentStatus.INITIATED;
 
-    public Payment(Long walletId, BigDecimal amount, BigDecimal fee) {
+    @Column(name = "created_at", nullable = false)
+    private Instant createdAt = Instant.now();
+
+    protected Payment() {
+        // required by JPA
+    }
+
+    public Payment(String paymentReference, Long walletId, BigDecimal amount, BigDecimal fee) {
+        if (paymentReference == null || paymentReference.isBlank()) {
+            throw new IllegalArgumentException("Payment reference is required");
+        }
         if (walletId == null) {
             throw new IllegalArgumentException("Wallet is required");
         }
@@ -18,9 +56,18 @@ public class Payment {
         if (fee == null || fee.signum() < 0) {
             throw new IllegalArgumentException("Fee must not be negative");
         }
+        this.paymentReference = paymentReference;
         this.walletId = walletId;
         this.amount = amount;
         this.fee = fee;
+    }
+
+    public Long getId() {
+        return id;
+    }
+
+    public String getPaymentReference() {
+        return paymentReference;
     }
 
     public Long getWalletId() {
@@ -37,6 +84,10 @@ public class Payment {
 
     public PaymentStatus getStatus() {
         return status;
+    }
+
+    public Instant getCreatedAt() {
+        return createdAt;
     }
 
     public BigDecimal totalToHold() {

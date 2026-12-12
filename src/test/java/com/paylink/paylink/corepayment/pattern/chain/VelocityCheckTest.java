@@ -28,7 +28,7 @@ class VelocityCheckTest {
             },
             clock);
     private final Payment payment =
-            new Payment(1L, new BigDecimal("50.00"), new BigDecimal("2.50"));
+            new Payment("PAY-1001", 1L, new BigDecimal("50.00"), new BigDecimal("2.50"));
 
     @Test
     void allowsPaymentWhenFewerThanFivePaymentsInTheWindow() {

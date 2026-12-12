@@ -14,7 +14,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class PaymentChecksServiceTest {
 
-    private final Payment payment = new Payment(1L, new BigDecimal("350.00"), new BigDecimal("2.50"));
+    private final Payment payment = new Payment("PAY-1001", 1L, new BigDecimal("350.00"), new BigDecimal("2.50"));
 
     @Test
     void emptyChainPasses() {

@@ -16,7 +16,7 @@ class SinglePaymentLimitCheckTest {
         new SinglePaymentLimitCheck(new FakeSystemLimitsPort());
 
     private Payment paymentOf(String amount) {
-        return new Payment(1L, new BigDecimal(amount), new BigDecimal("2.50"));
+        return new Payment("PAY-1001", 1L, new BigDecimal(amount), new BigDecimal("2.50"));
     }
 
     @Test
