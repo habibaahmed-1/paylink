@@ -98,4 +98,48 @@ class JpaPaymentRepositoryAdapterTest {
         assertEquals(second.getPaymentReference(), history.get(0).getPaymentReference());
         assertEquals(first.getPaymentReference(), history.get(1).getPaymentReference());
     }
+
+    private Payment paymentOf(Long walletId, String amount) {
+        return new Payment("PAY-" + UUID.randomUUID(), walletId,
+                new BigDecimal(amount), new BigDecimal("2.50"));
+    }
+
+    @Test
+    void sumsOnlyThePaymentsThatCountTowardTheDailyLimit() {
+        Long wallet = 987654325L;
+
+        Payment completed = paymentOf(wallet, "100.00");
+        completed.moveTo(PaymentStatus.FUNDS_HELD);
+        completed.moveTo(PaymentStatus.SENT_TO_BILLER);
+        completed.moveTo(PaymentStatus.COMPLETED);
+
+        Payment held = paymentOf(wallet, "200.00");
+        held.moveTo(PaymentStatus.FUNDS_HELD);
+
+        Payment rejected = paymentOf(wallet, "300.00");
+        rejected.moveTo(PaymentStatus.REJECTED);
+
+        Payment refunded = paymentOf(wallet, "400.00");
+        refunded.moveTo(PaymentStatus.FUNDS_HELD);
+        refunded.moveTo(PaymentStatus.SENT_TO_BILLER);
+        refunded.moveTo(PaymentStatus.FAILED);
+        refunded.moveTo(PaymentStatus.REFUNDED);
+
+        adapter.save(completed);
+        adapter.save(held);
+        adapter.save(rejected);
+        adapter.save(refunded);
+        entityManager.flush();
+
+        BigDecimal total = adapter.totalCountedAmountSince(wallet, Instant.now().minusSeconds(60));
+
+        assertEquals(0, new BigDecimal("300.00").compareTo(total));
+    }
+
+    @Test
+    void totalIsZeroWhenTheWalletHasNoPayments() {
+        BigDecimal total = adapter.totalCountedAmountSince(987654326L, Instant.now().minusSeconds(60));
+
+        assertEquals(0, BigDecimal.ZERO.compareTo(total));
+    }
 }
