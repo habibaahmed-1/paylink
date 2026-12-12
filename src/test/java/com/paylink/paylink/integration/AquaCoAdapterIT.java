@@ -45,4 +45,21 @@ class AquaCoAdapterIT {
         org.junit.jupiter.api.Assertions.assertNotNull(outcome.externalReference());
         org.junit.jupiter.api.Assertions.assertTrue(outcome.externalReference().startsWith("AQ-"));
     }
+
+    @Test
+    void refusesOverpaymentAndPreservesReason() {
+        var adapter = new AquaCoAdapter("http://localhost:8082");
+        var payment = new BillerPayment(
+                "PAY-AQUA-OVER-" + UUID.randomUUID(),
+                "W-1001",
+                new BigDecimal("100.01"),
+                Map.of()
+        );
+
+        var outcome = adapter.submitPayment(payment);
+
+        assertEquals(BillerOutcome.Kind.REFUSED, outcome.kind());
+        assertEquals("OVERPAYMENT", outcome.reasonCode());
+        assertEquals("Payment amount exceeds the bill amount.", outcome.reasonMessage());
+    }
 }
