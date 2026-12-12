@@ -62,4 +62,24 @@ class AquaCoAdapterIT {
         assertEquals("OVERPAYMENT", outcome.reasonCode());
         assertEquals("Payment amount exceeds the bill amount.", outcome.reasonMessage());
     }
+
+    @Test
+    void findsConfirmedPaymentByOriginalReference() {
+        var adapter = new AquaCoAdapter("http://localhost:8082");
+        String reference = "PAY-AQUA-STATUS-" + UUID.randomUUID();
+        var payment = new BillerPayment(
+                reference,
+                "W-1001",
+                new BigDecimal("100.00"),
+                Map.of()
+        );
+
+        var submitted = adapter.submitPayment(payment);
+        assertEquals(BillerOutcome.Kind.CONFIRMED, submitted.kind());
+        org.junit.jupiter.api.Assertions.assertNotNull(submitted.externalReference());
+
+        var checked = adapter.queryStatus(reference);
+        assertEquals(BillerOutcome.Kind.CONFIRMED, checked.kind());
+        assertEquals(submitted.externalReference(), checked.externalReference());
+    }
 }
