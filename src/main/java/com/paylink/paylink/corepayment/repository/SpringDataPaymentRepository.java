@@ -11,4 +11,6 @@ public interface SpringDataPaymentRepository extends JpaRepository<Payment, Long
     Optional<Payment> findByPaymentReference(String paymentReference);
 
     long countByWalletIdAndCreatedAtAfter(Long walletId, Instant since);
+
+    java.util.List<Payment> findByWalletIdOrderByCreatedAtDescIdDesc(Long walletId);
 }

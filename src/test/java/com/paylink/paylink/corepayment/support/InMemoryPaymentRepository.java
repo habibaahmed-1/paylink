@@ -6,10 +6,14 @@ import com.paylink.paylink.corepayment.domain.PaymentRepository;
 import java.util.HashMap;
 import java.util.Map;
 import java.util.Optional;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.LinkedHashMap;
 
 public class InMemoryPaymentRepository implements PaymentRepository {
 
-    private final Map<String, Payment> byReference = new HashMap<>();
+    private final Map<String, Payment> byReference = new LinkedHashMap<>();
     public int saveCalls = 0;
 
     @Override
@@ -22,5 +26,17 @@ public class InMemoryPaymentRepository implements PaymentRepository {
     @Override
     public Optional<Payment> findByPaymentReference(String paymentReference) {
         return Optional.ofNullable(byReference.get(paymentReference));
+    }
+
+    @Override
+    public List<Payment> findByWalletIdNewestFirst(Long walletId) {
+        List<Payment> result = new ArrayList<>();
+        for (Payment payment : byReference.values()) {
+            if (payment.getWalletId().equals(walletId)) {
+                result.add(payment);
+            }
+        }
+        Collections.reverse(result);
+        return result;
     }
 }

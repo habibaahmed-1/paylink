@@ -37,6 +37,7 @@ class TopUpNetPaymentHandlerTest {
 
     private Payment sentPayment() {
         var payment = new Payment(
+                "PAY-3001",
                 1L,
                 new BigDecimal("50.00"),
                 new BigDecimal("2.00")

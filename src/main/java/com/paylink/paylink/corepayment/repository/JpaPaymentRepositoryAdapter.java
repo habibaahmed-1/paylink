@@ -31,4 +31,9 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepository, PaymentAc
     public int countPaymentsSince(Long walletId, Instant since) {
         return (int) jpa.countByWalletIdAndCreatedAtAfter(walletId, since);
     }
+
+    @Override
+    public java.util.List<Payment> findByWalletIdNewestFirst(Long walletId) {
+        return jpa.findByWalletIdOrderByCreatedAtDescIdDesc(walletId);
+    }
 }
