@@ -23,11 +23,18 @@ public class TopUpNetCallbackDecoder implements BillerCallbackDecoder {
         String paymentReference = requiredText(fields, "paymentReference");
         String status = requiredText(fields, "status");
 
-        if (!"success".equals(status)) {
-            throw new IllegalArgumentException("Unsupported callback status: " + status);
-        }
-
-        var outcome = new BillerOutcome(BillerOutcome.Kind.CONFIRMED, null, null, null);
+        BillerOutcome outcome = switch (status) {
+            case "success" -> new BillerOutcome(
+                    BillerOutcome.Kind.CONFIRMED, null, null, null
+            );
+            case "failed" -> new BillerOutcome(
+                    BillerOutcome.Kind.REFUSED,
+                    null,
+                    requiredText(fields, "reasonCode"),
+                    requiredText(fields, "reasonMessage")
+            );
+            default -> throw new IllegalArgumentException("Unsupported callback status: " + status);
+        };
         return new VerifiedCallback("TopUpNet", paymentReference, eventId, sha256(body), outcome);
     }
 
