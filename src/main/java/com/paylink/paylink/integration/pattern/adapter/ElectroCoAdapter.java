@@ -116,6 +116,9 @@ public class ElectroCoAdapter implements BillerAdapter {
             }
             return transportError();
         } catch (RestClientException ex) {
+            if (ex.contains(SocketTimeoutException.class)) {
+                return new BillerOutcome(BillerOutcome.Kind.TIMEOUT, null, null, null);
+            }
             return transportError();
         }
     }

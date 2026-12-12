@@ -50,4 +50,24 @@ class ElectroCoAdapterIT {
         assertEquals(BillerOutcome.Kind.CONFIRMED, checked.kind());
         assertEquals(submitted.externalReference(), checked.externalReference());
     }
+
+    @Test
+    void timesOutThenFindsTheOriginalPayment() {
+        var adapter = new ElectroCoAdapter("http://localhost:8081");
+        String reference = "PAY-TIMEOUT-" + UUID.randomUUID();
+
+        var payment = new BillerPayment(
+                reference,
+                "12345678",
+                new BigDecimal("350.00"),
+                Map.of()
+        );
+
+        var submitted = adapter.submitPayment(payment);
+        assertEquals(BillerOutcome.Kind.TIMEOUT, submitted.kind());
+
+        var checked = adapter.queryStatus(reference);
+        assertEquals(BillerOutcome.Kind.CONFIRMED, checked.kind());
+        assertNotNull(checked.externalReference());
+    }
 }
