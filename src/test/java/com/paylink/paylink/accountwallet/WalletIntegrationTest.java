@@ -74,29 +74,29 @@ class WalletIntegrationTest {
                 balance.heldBalance()
         );
     }
+     @Test
+        void shouldNotStoreDuplicateCredit() {
 
-    @Test
-    void shouldNotStoreDuplicateCredit() {
+                BigDecimal amount = new BigDecimal("200.00");
 
-        BigDecimal amount = new BigDecimal("200.00");
+                assertTrue(service.creditWallet(
+                        1L, amount, "REF-001"
+                ));
 
-        assertTrue(service.creditWallet(
-                1L, amount, "REF-001"
-        ));
+                assertTrue(service.creditWallet(
+                        1L, amount, "REF-001"
+                ));
 
-        assertTrue(service.creditWallet(
-                1L, amount, "REF-001"
-        ));
+                WalletBalance balance = service.getBalance(1L);
 
-        WalletBalance balance = service.getBalance(1L);
+                assertEquals(amount, balance.availableBalance());
 
-        assertEquals(amount, balance.availableBalance());
+                Integer count = jdbc.queryForObject(
+                        "SELECT COUNT(*) FROM wallet_ledger_entries",
+                        Integer.class
+                );
 
-        Integer count = jdbc.queryForObject(
-                "SELECT COUNT(*) FROM wallet_ledger_entries",
-                Integer.class
-        );
+                assertEquals(1, count);
+        }
 
-        assertEquals(1, count);
-    }
 }
