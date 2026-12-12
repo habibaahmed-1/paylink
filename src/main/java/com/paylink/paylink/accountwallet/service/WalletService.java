@@ -1,11 +1,12 @@
 package com.paylink.paylink.accountwallet.service;
 
+import java.math.BigDecimal;
+import java.util.Optional;
+
 import com.paylink.paylink.accountwallet.domain.LedgerEntry;
 import com.paylink.paylink.accountwallet.domain.WalletBalance;
 import com.paylink.paylink.accountwallet.repository.LedgerEntryRepository;
 import com.paylink.paylink.shared.contracts.WalletPort;
-
-import java.math.BigDecimal;
 
 public class WalletService implements WalletPort {
 
@@ -34,16 +35,95 @@ public class WalletService implements WalletPort {
     }
     @Override
     public boolean holdFunds(
-        Long walletId,
-        BigDecimal amount,
-        String paymentReference
+            Long walletId,
+            BigDecimal amount,
+            String paymentReference
     ) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (amount == null || amount.signum() <= 0) {
+            return false;
+        }
+
+        if (walletId == null || paymentReference == null
+                || paymentReference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> existingEntry =
+                ledgerRepository.findByReferenceAndOperationType(
+                        paymentReference, "HOLD"
+                );
+
+        if (existingEntry.isPresent()) {
+
+            LedgerEntry entry = existingEntry.get();
+
+            return entry.walletId().equals(walletId)
+                    && entry.heldDelta().compareTo(amount) == 0;
+        }
+
+        WalletBalance balance = getBalance(walletId);
+
+        if (balance.availableBalance().compareTo(amount) < 0) {
+            return false;
+        }
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                amount.negate(),
+                amount,
+                "HOLD",
+                paymentReference
+        );
+
+        ledgerRepository.append(entry);
+
+        return true;
     }
 
+  
     @Override
     public boolean captureHeldFunds(String paymentReference) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (paymentReference == null
+                || paymentReference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> holdEntry =
+                ledgerRepository.findByReferenceAndOperationType(
+                        paymentReference, "HOLD"
+                );
+
+        if (holdEntry.isEmpty()) {
+            return false;
+        }
+
+        if (ledgerRepository.findByReferenceAndOperationType(
+                paymentReference, "RELEASE"
+        ).isPresent()) {
+            return false;
+        }
+
+        if (ledgerRepository.findByReferenceAndOperationType(
+                paymentReference, "CAPTURE"
+        ).isPresent()) {
+            return true;
+        }
+
+        LedgerEntry hold = holdEntry.get();
+
+        LedgerEntry captureEntry = new LedgerEntry(
+                hold.walletId(),
+                ZERO_BALANCE,
+                hold.heldDelta().negate(),
+                "CAPTURE",
+                paymentReference
+        );
+
+        ledgerRepository.append(captureEntry);
+
+        return true;
     }
 
     @Override
@@ -51,12 +131,47 @@ public class WalletService implements WalletPort {
         throw new UnsupportedOperationException("Not implemented yet");
     }
 
-    @Override
+        @Override
     public boolean creditWallet(
-        Long walletId,
-        BigDecimal amount,
-        String reference
+            Long walletId,
+            BigDecimal amount,
+            String reference
     ) {
-        throw new UnsupportedOperationException("Not implemented yet");
+
+        if (amount == null || amount.signum() <= 0) {
+            return false;
+        }
+
+        if (walletId == null || reference == null
+                || reference.isBlank()) {
+            return false;
+        }
+
+        Optional<LedgerEntry> existingEntry =
+                ledgerRepository
+                        .findByReferenceAndOperationType(
+                                reference, "CREDIT"
+                        );
+
+        if (existingEntry.isPresent()) {
+
+            LedgerEntry entry = existingEntry.get();
+
+            return entry.walletId().equals(walletId)
+                    && entry.availableDelta()
+                            .compareTo(amount) == 0;
+        }
+
+        LedgerEntry entry = new LedgerEntry(
+                walletId,
+                amount,
+                new BigDecimal("0.00"),
+                "CREDIT",
+                reference
+        );
+
+        ledgerRepository.append(entry);
+
+        return true;
     }
 }
