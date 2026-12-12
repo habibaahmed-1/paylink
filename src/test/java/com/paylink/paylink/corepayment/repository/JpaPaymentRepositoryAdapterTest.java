@@ -142,4 +142,18 @@ class JpaPaymentRepositoryAdapterTest {
 
         assertEquals(0, BigDecimal.ZERO.compareTo(total));
     }
+
+    @Test
+    void findsAPaymentByCustomerAndIdempotencyKey() {
+        String key = "KEY-" + UUID.randomUUID();
+        Payment payment = newPayment(1L);
+        payment.attachIdempotency(key, "abc123");
+        adapter.save(payment);
+        flushAndClear();
+
+        Payment found = adapter.findByCustomerIdAndIdempotencyKey(1L, key).orElseThrow();
+
+        assertEquals(payment.getPaymentReference(), found.getPaymentReference());
+        assertEquals("abc123", found.getRequestFingerprint());
+    }
 }
