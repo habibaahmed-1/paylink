@@ -4,6 +4,7 @@ import com.paylink.paylink.corepayment.domain.BillerCodeLookup;
 import com.paylink.paylink.corepayment.domain.PaymentActivityReader;
 import com.paylink.paylink.corepayment.domain.PaymentRepository;
 import com.paylink.paylink.corepayment.domain.PaymentVolumeReader;
+import com.paylink.paylink.corepayment.domain.RefundRequestRepository;
 import com.paylink.paylink.corepayment.pattern.chain.BlockedAccountCheck;
 import com.paylink.paylink.corepayment.pattern.chain.DailyLimitCheck;
 import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
@@ -13,6 +14,7 @@ import com.paylink.paylink.corepayment.service.PaymentChecksService;
 import com.paylink.paylink.corepayment.service.PaymentQueryService;
 import com.paylink.paylink.corepayment.service.PaymentResolutionService;
 import com.paylink.paylink.corepayment.service.PaymentService;
+import com.paylink.paylink.corepayment.service.RefundRequestService;
 import com.paylink.paylink.integration.ports.BillerAdapter;
 import com.paylink.paylink.integration.repository.PaymentRecheckScheduleRepository;
 import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
@@ -73,7 +75,15 @@ public class CorePaymentConfig {
 
     @Bean
     public PaymentResolutionService paymentResolutionService(PaymentRepository repository,
-                                                             WalletPort wallets) {
+            WalletPort wallets) {
         return new PaymentResolutionService(repository, wallets);
+    }
+    
+    @Bean
+    public RefundRequestService refundRequestService(PaymentRepository payments,
+                                                    RefundRequestRepository refunds,
+                                                    WalletPort wallet) {
+        return new RefundRequestService(payments, refunds, wallet, CLOCK,
+                () -> "RF-" + UUID.randomUUID());
     }
 }
