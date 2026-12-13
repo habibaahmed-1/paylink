@@ -431,5 +431,50 @@ class WalletServiceTest {
                 );
         }
 
+        @Test
+        void shouldReleaseHeldFunds() {
+
+                LedgerEntryRepository repository =
+                        mock(LedgerEntryRepository.class);
+
+                WalletService service =
+                        new WalletService(repository);
+
+                LedgerEntry holdEntry = new LedgerEntry(
+                        1L,
+                        new BigDecimal("-300.00"),
+                        new BigDecimal("300.00"),
+                        "HOLD",
+                        "PAY-001"
+                );
+
+                when(repository.findByReferenceAndOperationType(
+                        "PAY-001", "HOLD"
+                )).thenReturn(Optional.of(holdEntry));
+
+                when(repository.findByReferenceAndOperationType(
+                        "PAY-001", "CAPTURE"
+                )).thenReturn(Optional.empty());
+
+                when(repository.findByReferenceAndOperationType(
+                        "PAY-001", "RELEASE"
+                )).thenReturn(Optional.empty());
+
+                boolean result =
+                        service.releaseHeldFunds("PAY-001");
+
+                assertTrue(result);
+
+                verify(repository).append(
+                        new LedgerEntry(
+                                1L,
+                                new BigDecimal("300.00"),
+                                new BigDecimal("-300.00"),
+                                "RELEASE",
+                                "PAY-001"
+                        )
+                );
+        }
+
         
 }
