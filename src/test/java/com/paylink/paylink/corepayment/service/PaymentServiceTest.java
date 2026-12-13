@@ -1,6 +1,7 @@
 package com.paylink.paylink.corepayment.service;
 
 import com.paylink.paylink.corepayment.domain.PaymentStatus;
+import com.paylink.paylink.corepayment.domain.ServiceDisabledException;
 import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
 import com.paylink.paylink.corepayment.pattern.chain.PaymentCheck;
 import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
@@ -361,8 +362,7 @@ class PaymentServiceTest {
         var guest = new Recipient("01000000002", null, true);
         var guestCommand = new InitiatePaymentCommand(
                 1L, 1L, "KEY-GUEST", serviceId, "W-1001",
-                new BigDecimal("150.00"), Map.of(), guest
-        );
+                new BigDecimal("150.00"), Map.of(), guest);
 
         biller.onSubmit = () -> verify(recipients).record("PAY-1001", guest);
         biller.nextOutcome = new BillerOutcome(
@@ -376,5 +376,26 @@ class PaymentServiceTest {
         verify(events).publishEvent(
                 new PaymentStatusChanged("PAY-1001", PaymentStatus.FAILED, "OVERPAYMENT"));
         verifyNoMoreInteractions(events);
+    }
+    
+    @Test
+    void rejectsAndHoldsNothingWhenTheServiceIsDisabled() {
+        PaymentService service = new PaymentService(
+                feePort,
+                wallet,
+                repository,
+                new PaymentChecksService(List.of()),
+                id -> { throw new ServiceDisabledException("inactive"); },
+                () -> "PAY-" + counter.incrementAndGet(),
+                schedules,
+                TransactionOperations.withoutTransaction(),
+                notificationRegistration);
+
+        InitiatePaymentResult result = service.initiatePayment(command("350.00"));
+
+        assertEquals("SERVICE_DISABLED", result.reasonCode());
+        assertEquals(PaymentStatus.REJECTED, result.payment().getStatus());
+        assertEquals(0, wallet.holdCalls);
+        assertEquals(0, biller.submitCalls);
     }
 }

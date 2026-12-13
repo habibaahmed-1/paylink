@@ -1,7 +1,9 @@
 package com.paylink.paylink.corepayment;
 
+import com.paylink.paylink.corepayment.api.PaymentController;
+import com.paylink.paylink.corepayment.service.PaymentQueryService;
+import com.paylink.paylink.corepayment.service.PaymentResolutionService;
 import com.paylink.paylink.corepayment.service.PaymentService;
-import com.paylink.paylink.corepayment.service.PaymentTimeoutService;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -15,11 +17,19 @@ class CorePaymentWiringTest {
     private PaymentService paymentService;
 
     @Autowired
-    private PaymentTimeoutService timeoutService;
+    private PaymentQueryService queryService;
+
+    @Autowired
+    private PaymentResolutionService resolutionService;
+
+    @Autowired
+    private PaymentController controller;
 
     @Test
     void theCorePaymentBeansAreWired() {
         assertNotNull(paymentService);
-        assertNotNull(timeoutService);
+        assertNotNull(queryService);
+        assertNotNull(resolutionService);
+        assertNotNull(controller);
     }
 }
