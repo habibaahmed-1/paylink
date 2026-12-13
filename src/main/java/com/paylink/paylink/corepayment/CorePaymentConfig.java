@@ -10,6 +10,7 @@ import com.paylink.paylink.corepayment.pattern.chain.DailyLimitCheck;
 import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
 import com.paylink.paylink.corepayment.pattern.chain.VelocityCheck;
 import com.paylink.paylink.corepayment.service.BillerRouter;
+import com.paylink.paylink.corepayment.service.DailyLimitUsageService;
 import com.paylink.paylink.corepayment.service.PaymentChecksService;
 import com.paylink.paylink.corepayment.service.PaymentQueryService;
 import com.paylink.paylink.corepayment.service.PaymentResolutionService;
@@ -82,8 +83,15 @@ public class CorePaymentConfig {
     @Bean
     public RefundRequestService refundRequestService(PaymentRepository payments,
                                                     RefundRequestRepository refunds,
-                                                    WalletPort wallet) {
+            WalletPort wallet) {
         return new RefundRequestService(payments, refunds, wallet, CLOCK,
                 () -> "RF-" + UUID.randomUUID());
+    }
+    
+    @Bean
+    public DailyLimitUsageService dailyLimitUsageService(SystemLimitsPort limits,
+                                                        AccountAccessPort access,
+                                                        PaymentVolumeReader volume) {
+        return new DailyLimitUsageService(limits, access, volume, CLOCK, BUSINESS_ZONE);
     }
 }

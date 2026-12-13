@@ -176,12 +176,19 @@ class PaymentEndToEndTest {
     @Test
     void notEnoughMoneyIsRejectedAndNothingIsHeld() throws Exception {
         pay("2000.00", "key-1")
+                            .andExpect(status().isUnprocessableEntity())
+                            .andExpect(jsonPath("$.code").value("INSUFFICIENT_FUNDS"));
+
+        assertBalance("1000.00", "0.00");
+        assertEquals(0, biller.submitCalls);
+    }
+    
+    @Test
+    void anAmountAboveTheSingleLimitIsRejectedBeforeTouchingTheWallet() throws Exception {
+        pay("10000.01", "key-2")
                 .andExpect(status().isUnprocessableEntity())
                 .andExpect(jsonPath("$.code").value("LIMIT_EXCEEDED"));
-        assertBalance("1000.00", "0.00");
 
-        pay("5000.00", "key-2")
-                .andExpect(status().isUnprocessableEntity());
         assertBalance("1000.00", "0.00");
         assertEquals(0, biller.submitCalls);
     }
