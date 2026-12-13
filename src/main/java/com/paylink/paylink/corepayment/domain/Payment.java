@@ -29,6 +29,9 @@ public class Payment {
     @Column(name = "customer_id", nullable = false)
     private Long customerId;
 
+    @Column(name = "biller_code", length = 64)
+    private String billerCode;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -56,7 +59,7 @@ public class Payment {
     }
 
     public Payment(String paymentReference, Long walletId, Long customerId,
-                    BigDecimal amount, BigDecimal fee) {
+                   BigDecimal amount, BigDecimal fee) {
         if (paymentReference == null || paymentReference.isBlank()) {
             throw new IllegalArgumentException("Payment reference is required");
         }
@@ -95,6 +98,20 @@ public class Payment {
         return walletId;
     }
 
+    public String getBillerCode() {
+        return billerCode;
+    }
+
+    public void assignBillerCode(String billerCode) {
+        if (billerCode == null || billerCode.isBlank() || billerCode.length() > 64) {
+            throw new IllegalArgumentException("Biller code must contain 1 to 64 characters");
+        }
+        if (this.billerCode != null && !this.billerCode.equals(billerCode)) {
+            throw new IllegalStateException("Payment already belongs to another biller");
+        }
+        this.billerCode = billerCode;
+    }
+
     public BigDecimal getAmount() {
         return amount;
     }
@@ -131,16 +148,16 @@ public class Payment {
         this.requestFingerprint = requestFingerprint;
     }
 
-    public void recordReason(String reasonCode) {
-        this.reasonCode = reasonCode;
-    }
-
     public String getIdempotencyKey() {
         return idempotencyKey;
     }
 
     public String getRequestFingerprint() {
         return requestFingerprint;
+    }
+
+    public void recordReason(String reasonCode) {
+        this.reasonCode = reasonCode;
     }
 
     public String getReasonCode() {

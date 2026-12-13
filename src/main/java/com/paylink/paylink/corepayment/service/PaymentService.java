@@ -64,6 +64,9 @@ public class PaymentService {
             return reject(payment, check.reasonCode());
         }
 
+        BillerAdapter adapter = adapterForService.apply(command.serviceId());
+        payment.assignBillerCode(adapter.billerCode());
+
         boolean held = walletPort.holdFunds(
                 payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
         if (!held) {
@@ -74,7 +77,6 @@ public class PaymentService {
         payment.moveTo(PaymentStatus.SENT_TO_BILLER);
         repository.save(payment);
 
-        BillerAdapter adapter = adapterForService.apply(command.serviceId());
         BillerOutcome outcome = adapter.submitPayment(new BillerPayment(
                 payment.getPaymentReference(),
                 command.billerAccountRef(),
@@ -82,10 +84,13 @@ public class PaymentService {
                 command.fields()));
 
         InitiatePaymentResult result = applyOutcome(payment, outcome);
-        repository.save(payment);
+
+        // A callback may already have settled the payment while submission was in flight.
+        if (outcome.kind() != BillerOutcome.Kind.PENDING) {
+            repository.save(payment);
+        }
         return result;
     }
-
 
     private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
         return switch (outcome.kind()) {
