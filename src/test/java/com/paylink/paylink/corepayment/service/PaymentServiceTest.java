@@ -1,0 +1,221 @@
+package com.paylink.paylink.corepayment.service;
+
+import com.paylink.paylink.corepayment.domain.PaymentStatus;
+import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
+import com.paylink.paylink.corepayment.pattern.chain.PaymentCheck;
+import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
+import com.paylink.paylink.corepayment.support.FakeBillerAdapter;
+import com.paylink.paylink.corepayment.support.FakeFeePort;
+import com.paylink.paylink.corepayment.support.FakeSystemLimitsPort;
+import com.paylink.paylink.corepayment.support.FakeWalletPort;
+import com.paylink.paylink.integration.ports.BillerOutcome;
+import com.paylink.paylink.corepayment.support.InMemoryPaymentRepository;
+import java.util.concurrent.atomic.AtomicBoolean;
+import org.junit.jupiter.api.Test;
+
+import java.math.BigDecimal;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+class PaymentServiceTest {
+
+    private final FakeWalletPort wallet = new FakeWalletPort();
+    private final FakeFeePort feePort = new FakeFeePort();
+    private final FakeBillerAdapter biller = new FakeBillerAdapter();
+    private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
+    private final UUID serviceId = UUID.fromString("00000000-0000-0000-0000-000000000001");
+    private final AtomicInteger counter = new AtomicInteger(1000);
+
+    private PaymentService serviceWith(PaymentCheck... checks) {
+        return new PaymentService(
+                feePort,
+                wallet,
+                repository,
+                new PaymentChecksService(List.of(checks)),
+                id -> biller,
+                () -> "PAY-" + counter.incrementAndGet());
+    }
+
+    private InitiatePaymentCommand command(String amount) {
+        return new InitiatePaymentCommand(
+                1L, serviceId, "12345678", new BigDecimal(amount), Map.of());
+    }
+
+    private InitiatePaymentResult pay(String amount) {
+        return serviceWith(p -> CheckResult.ok()).initiatePayment(command(amount));
+    }
+
+    private BillerOutcome outcome(BillerOutcome.Kind kind) {
+        return new BillerOutcome(kind, null, null, null);
+    }
+
+    @Test
+    void holdsBillPlusFeeWhenAllChecksPass() {
+        pay("350.00");
+
+        assertEquals(0, new BigDecimal("352.50").compareTo(wallet.heldAmount));
+        assertEquals("PAY-1001", wallet.heldReference);
+        assertEquals(1L, wallet.heldWalletId);
+    }
+
+    @Test
+    void usesTheFeeFromFeePort() {
+        InitiatePaymentResult result = pay("350.00");
+
+        assertEquals(serviceId, feePort.askedService);
+        assertEquals(0, new BigDecimal("350.00").compareTo(feePort.askedAmount));
+        assertEquals(0, new BigDecimal("2.50").compareTo(result.payment().getFee()));
+    }
+
+    @Test
+    void rejectsAndHoldsNothingWhenACheckFails() {
+        InitiatePaymentResult result = serviceWith(p -> CheckResult.rejected("VELOCITY_BLOCKED"))
+                .initiatePayment(command("350.00"));
+
+        assertFalse(result.isAccepted());
+        assertEquals(PaymentStatus.REJECTED, result.payment().getStatus());
+        assertEquals("VELOCITY_BLOCKED", result.reasonCode());
+        assertEquals(0, wallet.holdCalls);
+        assertEquals(0, biller.submitCalls);
+    }
+
+    @Test
+    void rejectsWhenTheWalletCannotHoldTheFunds() {
+        wallet.holdResult = false;
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertFalse(result.isAccepted());
+        assertEquals(PaymentStatus.REJECTED, result.payment().getStatus());
+        assertEquals("INSUFFICIENT_FUNDS", result.reasonCode());
+        assertEquals(0, biller.submitCalls);
+    }
+
+    @Test
+    void realSingleLimitCheckRejectsAnAmountAboveTheMaximum() {
+        InitiatePaymentResult result =
+                serviceWith(new SinglePaymentLimitCheck(new FakeSystemLimitsPort()))
+                        .initiatePayment(command("10000.01"));
+
+        assertEquals(PaymentStatus.REJECTED, result.payment().getStatus());
+        assertEquals("SINGLE_PAYMENT_LIMIT", result.reasonCode());
+        assertEquals(0, wallet.holdCalls);
+    }
+
+    @Test
+    void sendsOnlyTheBillAmountToTheBiller() {
+        pay("350.00");
+
+        assertEquals(1, biller.submitCalls);
+        assertEquals("PAY-1001", biller.lastRequest.paymentReference());
+        assertEquals("12345678", biller.lastRequest.billerAccountRef());
+        assertEquals(0, new BigDecimal("350.00").compareTo(biller.lastRequest.billAmount()));
+    }
+
+    @Test
+    void confirmedOutcomeCompletesThePaymentAndCapturesTheFunds() {
+        biller.nextOutcome = outcome(BillerOutcome.Kind.CONFIRMED);
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertTrue(result.isAccepted());
+        assertEquals(PaymentStatus.COMPLETED, result.payment().getStatus());
+        assertEquals(1, wallet.captureCalls);
+        assertEquals("PAY-1001", wallet.capturedReference);
+        assertEquals(0, wallet.releaseCalls);
+    }
+
+    @Test
+    void refusedOutcomeFailsReleasesTheHoldAndRefunds() {
+        biller.nextOutcome = new BillerOutcome(BillerOutcome.Kind.REFUSED, null,
+                "OVERPAYMENT", "Payment amount exceeds the bill amount.");
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertFalse(result.isAccepted());
+        assertEquals("OVERPAYMENT", result.reasonCode());
+        assertEquals(PaymentStatus.REFUNDED, result.payment().getStatus());
+        assertEquals(1, wallet.releaseCalls);
+        assertEquals("PAY-1001", wallet.releasedReference);
+        assertEquals(0, wallet.captureCalls);
+    }
+
+    @Test
+    void paymentStaysFailedWhenTheHoldCannotBeReleased() {
+        biller.nextOutcome = new BillerOutcome(BillerOutcome.Kind.REFUSED, null,
+                "OVERPAYMENT", "Payment amount exceeds the bill amount.");
+        wallet.releaseResult = false;
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertEquals(PaymentStatus.FAILED, result.payment().getStatus());
+    }
+
+    @Test
+    void pendingOutcomeKeepsThePaymentSentAndTheFundsHeld() {
+        biller.nextOutcome = outcome(BillerOutcome.Kind.PENDING);
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertTrue(result.isAccepted());
+        assertEquals(PaymentStatus.SENT_TO_BILLER, result.payment().getStatus());
+        assertEquals(0, wallet.captureCalls);
+        assertEquals(0, wallet.releaseCalls);
+    }
+
+    @Test
+    void timeoutMovesToUnknownAndKeepsTheFundsHeld() {
+        biller.nextOutcome = outcome(BillerOutcome.Kind.TIMEOUT);
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertEquals(PaymentStatus.UNKNOWN, result.payment().getStatus());
+        assertEquals(0, wallet.captureCalls);
+        assertEquals(0, wallet.releaseCalls);
+    }
+
+    @Test
+    void transportErrorIsTreatedAsUnknownAndNeverRefunded() {
+        biller.nextOutcome = outcome(BillerOutcome.Kind.TRANSPORT_ERROR);
+
+        InitiatePaymentResult result = pay("350.00");
+
+        assertEquals(PaymentStatus.UNKNOWN, result.payment().getStatus());
+        assertEquals(0, wallet.releaseCalls);
+    }
+
+    @Test
+    void savesThePaymentBeforeCallingTheBiller() {
+        AtomicBoolean wasSaved = new AtomicBoolean(false);
+        biller.onSubmit = () -> wasSaved.set(
+                repository.findByPaymentReference("PAY-1001").isPresent());
+
+        pay("350.00");
+
+        assertTrue(wasSaved.get());
+    }
+
+    @Test
+    void savesAgainAfterTheBillerAnswers() {
+        pay("350.00");
+
+        assertEquals(2, repository.saveCalls);
+    }
+
+    @Test
+    void savesARejectedPaymentOnce() {
+        wallet.holdResult = false;
+
+        pay("350.00");
+
+        assertEquals(1, repository.saveCalls);
+        assertEquals(PaymentStatus.REJECTED,
+                repository.findByPaymentReference("PAY-1001").orElseThrow().getStatus());
+    }
+}

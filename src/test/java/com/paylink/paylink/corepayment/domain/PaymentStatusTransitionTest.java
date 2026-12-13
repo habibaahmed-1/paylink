@@ -1,4 +1,4 @@
-package com.paylink.paylink.corepayment;
+package com.paylink.paylink.corepayment.domain;
 
 import com.paylink.paylink.corepayment.domain.PaymentStatus;
 
