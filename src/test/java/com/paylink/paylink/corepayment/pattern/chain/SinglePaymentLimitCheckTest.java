@@ -37,13 +37,13 @@ class SinglePaymentLimitCheckTest {
     void amountBelowMinimumIsRejected() {
         CheckResult result = check.check(paymentOf("4.99"));
         assertFalse(result.passed());
-        assertEquals("SINGLE_PAYMENT_LIMIT", result.reasonCode());
+        assertEquals("LIMIT_EXCEEDED", result.reasonCode());
     }
 
     @Test
     void amountAboveMaximumIsRejected() {
         CheckResult result = check.check(paymentOf("10000.01"));
         assertFalse(result.passed());
-        assertEquals("SINGLE_PAYMENT_LIMIT", result.reasonCode());
+        assertEquals("LIMIT_EXCEEDED", result.reasonCode());
     }
 }

@@ -6,6 +6,7 @@ import com.paylink.paylink.integration.ports.BillerBill;
 import com.paylink.paylink.integration.ports.BillerInquiry;
 import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
+import com.paylink.paylink.corepayment.domain.ServiceDisabledException;
 import org.junit.jupiter.api.Test;
 
 import java.util.List;
@@ -39,16 +40,16 @@ class BillerRouterTest {
     }
 
     @Test
-    void rejectsAnUnknownOrInactiveService() {
-        BillerRouter router = new BillerRouter(id -> Optional.empty(), List.of(adapterFor("ELECTRO_CO")));
-
-        assertThrows(IllegalArgumentException.class, () -> router.apply(ELECTRICITY));
-    }
-
-    @Test
     void failsClearlyWhenTheBillerHasNoAdapter() {
         BillerRouter router = new BillerRouter(id -> Optional.of("GHOST_CO"), List.of(adapterFor("ELECTRO_CO")));
 
         assertThrows(IllegalStateException.class, () -> router.apply(ELECTRICITY));
+    }
+
+    @Test
+    void rejectsAnUnknownOrInactiveService() {
+        BillerRouter router = new BillerRouter(id -> Optional.empty(), List.of(adapterFor("ELECTRO_CO")));
+
+        assertThrows(ServiceDisabledException.class, () -> router.apply(ELECTRICITY));
     }
 }
