@@ -7,6 +7,7 @@ import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
 import com.paylink.paylink.integration.ports.BillerAdapter;
 import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
+import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
 import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
@@ -25,13 +26,17 @@ public class PaymentService {
     private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
     private final PaymentSettlement settlement;
+    private final PaymentNotificationRegistration notificationRegistration;
 
-    public PaymentService(FeePort feePort,
-                          WalletPort walletPort,
-                          PaymentRepository repository,
-                          PaymentChecksService checksService,
-                          Function<UUID, BillerAdapter> adapterForService,
-                          Supplier<String> referenceSupplier) {
+    public PaymentService(
+            FeePort feePort,
+            WalletPort walletPort,
+            PaymentRepository repository,
+            PaymentChecksService checksService,
+            Function<UUID, BillerAdapter> adapterForService,
+            Supplier<String> referenceSupplier,
+            PaymentNotificationRegistration notificationRegistration
+    ) {
         this.feePort = feePort;
         this.walletPort = walletPort;
         this.repository = repository;
@@ -39,24 +44,30 @@ public class PaymentService {
         this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
         this.settlement = new PaymentSettlement(walletPort);
+        this.notificationRegistration = notificationRegistration;
     }
 
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
         if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
             throw new IllegalArgumentException("Idempotency key is required");
         }
-        String fingerprint = RequestFingerprint.of(command);
 
+        String fingerprint = RequestFingerprint.of(command);
         Optional<Payment> existing = repository.findByCustomerIdAndIdempotencyKey(
                 command.customerId(), command.idempotencyKey());
+
         if (existing.isPresent()) {
             return replay(existing.get(), fingerprint);
         }
 
         BigDecimal fee = feePort.calculateFee(command.serviceId(), command.amount());
         Payment payment = new Payment(
-                referenceSupplier.get(), command.walletId(), command.customerId(),
-                command.amount(), fee);
+                referenceSupplier.get(),
+                command.walletId(),
+                command.customerId(),
+                command.amount(),
+                fee
+        );
         payment.attachIdempotency(command.idempotencyKey(), fingerprint);
 
         CheckResult check = checksService.checkFraudRules(payment);
@@ -72,20 +83,19 @@ public class PaymentService {
 
         payment.moveTo(PaymentStatus.FUNDS_HELD);
         payment.moveTo(PaymentStatus.SENT_TO_BILLER);
-        repository.save(payment);
+        notificationRegistration.saveWithRecipient(payment, command.notificationRecipient());
 
         BillerAdapter adapter = adapterForService.apply(command.serviceId());
         BillerOutcome outcome = adapter.submitPayment(new BillerPayment(
                 payment.getPaymentReference(),
                 command.billerAccountRef(),
                 command.amount(),
-                command.fields()));
+                command.fields()
+        ));
 
-        InitiatePaymentResult result = applyOutcome(payment, outcome);
-        repository.save(payment);
-        return result;
+        return notificationRegistration.recordOutcome(
+                payment, () -> applyOutcome(payment, outcome));
     }
-
 
     private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
         return switch (outcome.kind()) {
