@@ -1,5 +1,7 @@
 package com.paylink.paylink.corepayment.domain;
 
+import com.paylink.paylink.corepayment.pattern.state.PaymentStates;
+
 public enum PaymentStatus {
     INITIATED,
     FUNDS_HELD,
@@ -11,20 +13,18 @@ public enum PaymentStatus {
     REFUNDED;
 
     public boolean canMoveTo(PaymentStatus next) {
-        return switch (this) {
-            case INITIATED -> next == FUNDS_HELD || next == REJECTED;
-            case FUNDS_HELD -> next == SENT_TO_BILLER;
-            case SENT_TO_BILLER -> next == COMPLETED || next == FAILED || next == UNKNOWN;
-            case UNKNOWN -> next == COMPLETED || next == FAILED;
-            case FAILED -> next == REFUNDED;
-            case COMPLETED, REJECTED, REFUNDED -> false;
-        };
+        return PaymentStates.of(this).canMoveTo(next);
     }
 
     public boolean countsTowardDailyLimit() {
-        return this == FUNDS_HELD
-                || this == SENT_TO_BILLER
-                || this == UNKNOWN
-                || this == COMPLETED;
+        return PaymentStates.of(this).countsTowardDailyLimit();
+    }
+
+    public boolean isFinal() {
+        return PaymentStates.of(this).isFinal();
+    }
+
+    public boolean acceptsBillerOutcome() {
+        return PaymentStates.of(this).acceptsBillerOutcome();
     }
 }
