@@ -1,9 +1,13 @@
 package com.paylink.paylink.shared.eventbus;
 
-import org.springframework.amqp.core.*;
+import org.springframework.amqp.core.Binding;
+import org.springframework.amqp.core.BindingBuilder;
+import org.springframework.amqp.core.Queue;
+import org.springframework.amqp.core.TopicExchange;
+import org.springframework.amqp.rabbit.core.RabbitTemplate;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-
 @Configuration
 public class RabbitMqConfig {
 
@@ -48,5 +52,16 @@ public class RabbitMqConfig {
                 .bind(reconciliationQueue())
                 .to(paymentExchange())
                 .with(PAYMENT_ROUTING_KEY);
+    }
+
+    @Bean
+    @ConditionalOnProperty(
+            name = "paylink.eventbus.rabbit.enabled",
+            havingValue = "true"
+    )
+    public RabbitMqEventBus rabbitMqEventBus(
+            RabbitTemplate rabbitTemplate
+    ) {
+        return new RabbitMqEventBus(rabbitTemplate);
     }
 }

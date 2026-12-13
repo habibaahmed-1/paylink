@@ -1,19 +1,24 @@
 package com.paylink.paylink.shared.eventbus;
 
-import com.paylink.paylink.shared.events.PaymentEvent;
+import java.util.Objects;
+import java.util.function.Consumer;
 
 import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageBuilder;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
-import java.nio.charset.StandardCharsets;
-import java.util.Objects;
-import java.util.function.Consumer;
+import com.paylink.paylink.shared.events.PaymentEvent;
+import com.paylink.paylink.shared.events.RabbitPaymentEvent;
+
+import tools.jackson.databind.json.JsonMapper;
 
 public class RabbitMqEventBus implements EventBus {
 
     private final RabbitTemplate rabbitTemplate;
+
+    private final JsonMapper jsonMapper =
+            JsonMapper.builder().build();
 
     private final LocalEventBus localEventBus =
             new LocalEventBus();
@@ -33,19 +38,25 @@ public class RabbitMqEventBus implements EventBus {
             );
         }
 
+        RabbitPaymentEvent payload = new RabbitPaymentEvent(
+                paymentEvent.eventId(),
+                paymentEvent.paymentReference(),
+                paymentEvent.status(),
+                paymentEvent.failureReason()
+        );
+
+        byte[] body = jsonMapper.writeValueAsBytes(payload);
+
         Message message = MessageBuilder
-                .withBody(
-                    paymentEvent.paymentReference()
-                        .getBytes(StandardCharsets.UTF_8)
-                )
-                .setMessageId(paymentEvent.eventId())
-                .setContentType("text/plain")
+                .withBody(body)
+                .setMessageId(payload.eventId())
+                .setContentType("application/json")
                 .setDeliveryMode(MessageDeliveryMode.PERSISTENT)
                 .build();
 
         rabbitTemplate.send(
                 RabbitMqConfig.EXCHANGE,
-                paymentEvent.routingKey(),
+                payload.routingKey(),
                 message
         );
     }
@@ -56,6 +67,16 @@ public class RabbitMqEventBus implements EventBus {
             Consumer<T> handler
     ) {
         localEventBus.subscribe(eventType, handler);
+    }
+
+    public RabbitPaymentEvent decode(Message message) {
+
+        Objects.requireNonNull(message);
+
+        return jsonMapper.readValue(
+                message.getBody(),
+                RabbitPaymentEvent.class
+        );
     }
 
     public void dispatchReceivedEvent(PaymentEvent event) {

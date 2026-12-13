@@ -1,6 +1,7 @@
 package com.paylink.paylink.shared.eventbus;
 
-import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertThrows;
@@ -14,18 +15,13 @@ import org.springframework.amqp.core.Message;
 import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
-import com.paylink.paylink.shared.events.PaymentEvent;
+import com.paylink.paylink.corepayment.domain.PaymentStatus;
+import com.paylink.paylink.shared.events.RabbitPaymentEvent;
 
 class RabbitMqEventBusTest {
 
-    record TestPaymentEvent(
-            String eventId,
-            String paymentReference,
-            String routingKey
-    ) implements PaymentEvent {}
-
     @Test
-    void shouldPublishPaymentEvent() {
+    void shouldPublishAndDecodePaymentEvent() {
 
         RabbitTemplate rabbitTemplate =
                 mock(RabbitTemplate.class);
@@ -33,10 +29,11 @@ class RabbitMqEventBusTest {
         RabbitMqEventBus bus =
                 new RabbitMqEventBus(rabbitTemplate);
 
-        PaymentEvent event = new TestPaymentEvent(
+        RabbitPaymentEvent event = new RabbitPaymentEvent(
                 "EVT-001",
                 "PAY-001",
-                "payment.completed"
+                PaymentStatus.FAILED,
+                "Biller rejected payment"
         );
 
         bus.publish(event);
@@ -46,19 +43,11 @@ class RabbitMqEventBusTest {
 
         verify(rabbitTemplate).send(
                 eq(RabbitMqConfig.EXCHANGE),
-                eq("payment.completed"),
+                eq("payment.failed"),
                 captor.capture()
         );
 
         Message message = captor.getValue();
-
-        assertEquals(
-                "PAY-001",
-                new String(
-                        message.getBody(),
-                        StandardCharsets.UTF_8
-                )
-        );
 
         assertEquals(
                 "EVT-001",
@@ -66,9 +55,18 @@ class RabbitMqEventBusTest {
         );
 
         assertEquals(
+                "application/json",
+                message.getMessageProperties().getContentType()
+        );
+
+        assertEquals(
                 MessageDeliveryMode.PERSISTENT,
                 message.getMessageProperties().getDeliveryMode()
         );
+
+        RabbitPaymentEvent decoded = bus.decode(message);
+
+        assertEquals(event, decoded);
     }
 
     @Test
@@ -97,18 +95,19 @@ class RabbitMqEventBusTest {
         RabbitMqEventBus bus =
                 new RabbitMqEventBus(rabbitTemplate);
 
-        java.util.List<TestPaymentEvent> received =
-                new java.util.ArrayList<>();
+        List<RabbitPaymentEvent> received =
+                new ArrayList<>();
 
         bus.subscribe(
-                TestPaymentEvent.class,
+                RabbitPaymentEvent.class,
                 received::add
         );
 
-        TestPaymentEvent event = new TestPaymentEvent(
+        RabbitPaymentEvent event = new RabbitPaymentEvent(
                 "EVT-002",
                 "PAY-002",
-                "payment.completed"
+                PaymentStatus.COMPLETED,
+                null
         );
 
         bus.dispatchReceivedEvent(event);

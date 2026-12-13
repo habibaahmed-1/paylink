@@ -1,10 +1,13 @@
 package com.paylink.paylink.shared.events;
 
-public interface PaymentEvent {
+import java.util.Locale;
+
+public interface PaymentEvent extends PaymentOutcomeNotification {
 
     String eventId();
 
-    String paymentReference();
-
-    String routingKey();
+    default String routingKey() {
+        return "payment." +
+                status().name().toLowerCase(Locale.ROOT);
+    }
 }
