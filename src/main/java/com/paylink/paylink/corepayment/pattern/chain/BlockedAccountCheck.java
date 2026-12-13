@@ -13,8 +13,12 @@ public class BlockedAccountCheck implements PaymentCheck {
 
     @Override
     public CheckResult check(Payment payment) {
-        if (access.getAccountRestrictionStatus(payment.getCustomerId())) {
-            return CheckResult.rejected("ACCOUNT_BLOCKED");
+        try {
+            if (access.getAccountRestrictionStatus(payment.getCustomerId())) {
+                return CheckResult.rejected("ACCOUNT_BLOCKED");
+            }
+        } catch (IllegalArgumentException customerNotFound) {
+            return CheckResult.rejected("CUSTOMER_NOT_FOUND");
         }
         return CheckResult.ok();
     }

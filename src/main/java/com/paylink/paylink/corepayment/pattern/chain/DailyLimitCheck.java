@@ -31,8 +31,13 @@ public class DailyLimitCheck implements PaymentCheck {
     @Override
     public CheckResult check(Payment payment) {
         Long walletId = payment.getWalletId();
-        boolean verified = access.getVerificationLevel(payment.getCustomerId())
-                == VerificationLevel.VERIFIED;
+        boolean verified;
+        try {
+            verified = access.getVerificationLevel(payment.getCustomerId())
+                    == VerificationLevel.VERIFIED;
+        } catch (IllegalArgumentException customerNotFound) {
+            return CheckResult.rejected("CUSTOMER_NOT_FOUND");
+        }
         BigDecimal limit = verified
                 ? limits.getDailyLimitVerified()
                 : limits.getDailyLimitBasic();
