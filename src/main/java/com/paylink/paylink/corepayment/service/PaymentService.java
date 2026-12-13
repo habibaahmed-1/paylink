@@ -12,6 +12,8 @@ import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
 import org.springframework.transaction.support.TransactionOperations;
 
+import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
+
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.Optional;
@@ -30,6 +32,7 @@ public class PaymentService {
     private final PaymentRecheckScheduleRepository schedules;
     private final TransactionOperations transactions;
     private final PaymentSettlement settlement;
+    private final PaymentNotificationRegistration notificationRegistration;
 
     public PaymentService(
             FeePort feePort,
@@ -39,7 +42,8 @@ public class PaymentService {
             Function<UUID, BillerAdapter> adapterForService,
             Supplier<String> referenceSupplier,
             PaymentRecheckScheduleRepository schedules,
-            TransactionOperations transactions
+            TransactionOperations transactions,
+            PaymentNotificationRegistration notificationRegistration
     ) {
         this.feePort = feePort;
         this.walletPort = walletPort;
@@ -49,6 +53,7 @@ public class PaymentService {
         this.referenceSupplier = referenceSupplier;
         this.schedules = schedules;
         this.transactions = transactions;
+        this.notificationRegistration = notificationRegistration;
         this.settlement = new PaymentSettlement(walletPort);
     }
 
@@ -84,7 +89,7 @@ public class PaymentService {
         String billerCode = adapter.billerCode();
 
         InitiatePaymentResult prepared = transactions.execute(
-                transaction -> prepareForSubmission(payment));
+                transaction -> prepareForSubmission(payment, command));
 
         if (!prepared.isAccepted()) {
             return prepared;
@@ -102,7 +107,7 @@ public class PaymentService {
                 recordSubmissionOutcome(payment.getPaymentReference(), billerCode, outcome, answeredAt));
     }
 
-    private InitiatePaymentResult prepareForSubmission(Payment payment) {
+    private InitiatePaymentResult prepareForSubmission(Payment payment, InitiatePaymentCommand command) {
         boolean held = walletPort.holdFunds(
                 payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
 
@@ -112,7 +117,8 @@ public class PaymentService {
 
         payment.moveTo(PaymentStatus.FUNDS_HELD);
         payment.moveTo(PaymentStatus.SENT_TO_BILLER);
-        return InitiatePaymentResult.accepted(repository.save(payment));
+        return InitiatePaymentResult.accepted(notificationRegistration.saveWithRecipient(
+                payment, command.notificationRecipient()));
     }
 
     private InitiatePaymentResult recordSubmissionOutcome(
@@ -128,15 +134,15 @@ public class PaymentService {
             return new InitiatePaymentResult(payment, payment.getReasonCode());
         }
 
-        return switch (outcome.kind()) {
+        return notificationRegistration.recordOutcome(payment, () -> switch (outcome.kind()) {
             case CONFIRMED -> {
                 settlement.complete(payment);
-                yield InitiatePaymentResult.accepted(repository.save(payment));
+                yield InitiatePaymentResult.accepted(payment);
             }
             case REFUSED -> {
                 settlement.failAndRefund(payment);
                 payment.recordReason(outcome.reasonCode());
-                yield InitiatePaymentResult.rejected(repository.save(payment), outcome.reasonCode());
+                yield InitiatePaymentResult.rejected(payment, outcome.reasonCode());
             }
             case PENDING -> {
                 if ("TOPUP_NET".equals(billerCode)) {
@@ -146,11 +152,10 @@ public class PaymentService {
             }
             case TIMEOUT, TRANSPORT_ERROR -> {
                 settlement.markUnknown(payment);
-                repository.save(payment);
                 schedules.scheduleUnknownPayment(reference, billerCode, answeredAt);
                 yield InitiatePaymentResult.accepted(payment);
             }
-        };
+        });
     }
 
     private InitiatePaymentResult replay(Payment existing, String fingerprint) {
