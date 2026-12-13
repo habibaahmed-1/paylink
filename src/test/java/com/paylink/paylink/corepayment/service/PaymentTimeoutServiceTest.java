@@ -2,8 +2,11 @@ package com.paylink.paylink.corepayment.service;
 
 import com.paylink.paylink.corepayment.domain.Payment;
 import com.paylink.paylink.corepayment.domain.PaymentStatus;
+import com.paylink.paylink.corepayment.support.FakePaymentEventPublisher;
 import com.paylink.paylink.corepayment.support.InMemoryPaymentRepository;
 import com.paylink.paylink.corepayment.support.MutableClock;
+import com.paylink.paylink.shared.events.PaymentUnknown;
+
 import org.junit.jupiter.api.Test;
 
 import java.math.BigDecimal;
@@ -11,6 +14,7 @@ import java.time.Duration;
 import java.time.Instant;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertInstanceOf;
 
 class PaymentTimeoutServiceTest {
 
@@ -66,5 +70,19 @@ class PaymentTimeoutServiceTest {
         assertEquals(0, moved);
         assertEquals(PaymentStatus.FUNDS_HELD, held.getStatus());
         assertEquals(PaymentStatus.COMPLETED, completed.getStatus());
+    }
+    
+    @Test
+    void movingAPaymentToUnknownPublishesPaymentUnknown() {
+        FakePaymentEventPublisher publisher = new FakePaymentEventPublisher();
+        PaymentTimeoutService withEvents = new PaymentTimeoutService(
+                repository, new MutableClock(now), Duration.ofMinutes(5),
+                new PaymentEventDispatcher(publisher, new MutableClock(now)));
+        sentPayment("PAY-9", now.minus(Duration.ofMinutes(6)));
+
+        withEvents.markStalePaymentsUnknown();
+
+        assertEquals(1, publisher.published.size());
+        assertInstanceOf(PaymentUnknown.class, publisher.published.get(0));
     }
 }
