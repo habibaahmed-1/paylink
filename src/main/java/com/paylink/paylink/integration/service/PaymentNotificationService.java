@@ -51,7 +51,6 @@ public class PaymentNotificationService {
         Delivery push = recipient.guest()
                 ? Delivery.SKIPPED
                 : deliver(Channel.PUSH, recipient.pushToken(), message);
-
         return new Result(sms, push);
     }
 
@@ -70,9 +69,15 @@ public class PaymentNotificationService {
     }
 
     private static String failureMessage(String reference, String reason) {
+        String message = "Payment " + reference + " failed.";
         if (reason == null || reason.isBlank()) {
-            return "Payment " + reference + " failed.";
+            return message;
         }
-        return "Payment " + reference + " failed. " + reason.strip();
+
+        String detail = reason.strip();
+        if ("OVERPAYMENT".equals(detail)) {
+            detail = "Payment amount exceeds the bill amount.";
+        }
+        return message + " " + detail;
     }
 }

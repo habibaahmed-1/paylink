@@ -4,13 +4,18 @@ import com.paylink.paylink.corepayment.domain.PaymentStatus;
 import com.paylink.paylink.integration.service.PaymentNotificationService;
 import com.paylink.paylink.integration.service.PaymentNotificationService.Gateway;
 import com.paylink.paylink.integration.service.PaymentNotificationService.Recipient;
-
 import org.junit.jupiter.api.Test;
 
-import static com.paylink.paylink.integration.service.PaymentNotificationService.Channel.*;
-import static com.paylink.paylink.integration.service.PaymentNotificationService.Delivery.*;
+import static com.paylink.paylink.integration.service.PaymentNotificationService.Channel.PUSH;
+import static com.paylink.paylink.integration.service.PaymentNotificationService.Channel.SMS;
+import static com.paylink.paylink.integration.service.PaymentNotificationService.Delivery.DELIVERED;
+import static com.paylink.paylink.integration.service.PaymentNotificationService.Delivery.FAILED;
+import static com.paylink.paylink.integration.service.PaymentNotificationService.Delivery.SKIPPED;
 import static org.junit.jupiter.api.Assertions.assertEquals;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
+import static org.mockito.Mockito.when;
 
 class PaymentNotificationServiceTest {
 
@@ -45,6 +50,17 @@ class PaymentNotificationServiceTest {
 
         verify(gateway).send(SMS, MOBILE, message);
         verify(gateway).send(PUSH, TOKEN, message);
+    }
+
+    @Test
+    void translatesStoredOverpaymentCodeForSmsAndPush() {
+        String message = "Payment PAY-3001 failed. Payment amount exceeds the bill amount.";
+
+        service.notifyCustomer(REF, PaymentStatus.FAILED, "OVERPAYMENT", customer);
+
+        verify(gateway).send(SMS, MOBILE, message);
+        verify(gateway).send(PUSH, TOKEN, message);
+        verifyNoMoreInteractions(gateway);
     }
 
     @Test
