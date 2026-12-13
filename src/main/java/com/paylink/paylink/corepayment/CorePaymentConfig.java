@@ -10,6 +10,8 @@ import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
 import com.paylink.paylink.corepayment.pattern.chain.VelocityCheck;
 import com.paylink.paylink.corepayment.service.BillerRouter;
 import com.paylink.paylink.corepayment.service.PaymentChecksService;
+import com.paylink.paylink.corepayment.service.PaymentQueryService;
+import com.paylink.paylink.corepayment.service.PaymentResolutionService;
 import com.paylink.paylink.corepayment.service.PaymentService;
 import com.paylink.paylink.corepayment.service.PaymentTimeoutService;
 import com.paylink.paylink.integration.ports.BillerAdapter;
@@ -64,5 +66,16 @@ public class CorePaymentConfig {
     @Bean
     public PaymentTimeoutService paymentTimeoutService(PaymentRepository repository) {
         return new PaymentTimeoutService(repository, CLOCK, Duration.ofMinutes(5));
+    }
+
+    @Bean
+    public PaymentQueryService paymentQueryService(PaymentRepository repository) {
+        return new PaymentQueryService(repository);
+    }
+
+    @Bean
+    public PaymentResolutionService paymentResolutionService(PaymentRepository repository,
+                                                            WalletPort wallets) {
+        return new PaymentResolutionService(repository, wallets);
     }
 }

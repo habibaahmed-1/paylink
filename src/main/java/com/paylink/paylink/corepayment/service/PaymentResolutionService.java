@@ -8,6 +8,7 @@ import com.paylink.paylink.shared.contracts.WalletPort;
 
 import java.util.Optional;
 
+@org.springframework.transaction.annotation.Transactional
 public class PaymentResolutionService {
 
     private final PaymentRepository repository;

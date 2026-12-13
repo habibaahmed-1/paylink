@@ -9,6 +9,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.List;
 
+@org.springframework.transaction.annotation.Transactional
 public class PaymentTimeoutService {
 
     private final PaymentRepository repository;
