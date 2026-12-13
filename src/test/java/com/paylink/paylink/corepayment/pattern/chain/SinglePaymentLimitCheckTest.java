@@ -12,11 +12,10 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class SinglePaymentLimitCheckTest {
 
-    private final SinglePaymentLimitCheck check = 
-        new SinglePaymentLimitCheck(new FakeSystemLimitsPort());
+    private final SinglePaymentLimitCheck check = new SinglePaymentLimitCheck(new FakeSystemLimitsPort());
 
     private Payment paymentOf(String amount) {
-        return new Payment("PAY-1001", 1L, new BigDecimal(amount), new BigDecimal("2.50"));
+        return new Payment("PAY-1001", 1L, 1L, new BigDecimal(amount), new BigDecimal("2.50"));
     }
 
     @Test

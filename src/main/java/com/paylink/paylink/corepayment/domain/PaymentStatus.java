@@ -20,4 +20,11 @@ public enum PaymentStatus {
             case COMPLETED, REJECTED, REFUNDED -> false;
         };
     }
+
+    public boolean countsTowardDailyLimit() {
+        return this == FUNDS_HELD
+                || this == SENT_TO_BILLER
+                || this == UNKNOWN
+                || this == COMPLETED;
+    }
 }

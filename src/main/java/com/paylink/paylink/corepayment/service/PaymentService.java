@@ -7,10 +7,16 @@ import com.paylink.paylink.corepayment.pattern.chain.CheckResult;
 import com.paylink.paylink.integration.ports.BillerAdapter;
 import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
+import com.paylink.paylink.integration.repository.PaymentRecheckScheduleRepository;
 import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
 
 import java.math.BigDecimal;
+import java.time.Instant;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -23,80 +29,147 @@ public class PaymentService {
     private final PaymentChecksService checksService;
     private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
+    private final PaymentRecheckScheduleRepository schedules;
+    private final TransactionOperations transactions;
     private final PaymentSettlement settlement;
+    private final PaymentNotificationRegistration notificationRegistration;
 
-    public PaymentService(FeePort feePort,
-                          WalletPort walletPort,
-                          PaymentRepository repository,
-                          PaymentChecksService checksService,
-                          Function<UUID, BillerAdapter> adapterForService,
-                          Supplier<String> referenceSupplier) {
+    public PaymentService(
+            FeePort feePort,
+            WalletPort walletPort,
+            PaymentRepository repository,
+            PaymentChecksService checksService,
+            Function<UUID, BillerAdapter> adapterForService,
+            Supplier<String> referenceSupplier,
+            PaymentRecheckScheduleRepository schedules,
+            TransactionOperations transactions,
+            PaymentNotificationRegistration notificationRegistration
+    ) {
         this.feePort = feePort;
         this.walletPort = walletPort;
         this.repository = repository;
         this.checksService = checksService;
         this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
+        this.schedules = schedules;
+        this.transactions = transactions;
+        this.notificationRegistration = notificationRegistration;
         this.settlement = new PaymentSettlement(walletPort);
     }
 
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
+        if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+
+        String fingerprint = RequestFingerprint.of(command);
+        Optional<Payment> existing = repository.findByCustomerIdAndIdempotencyKey(
+                command.customerId(), command.idempotencyKey());
+
+        if (existing.isPresent()) {
+            return replay(existing.get(), fingerprint);
+        }
+
         BigDecimal fee = feePort.calculateFee(command.serviceId(), command.amount());
         Payment payment = new Payment(
-                referenceSupplier.get(), command.walletId(), command.amount(), fee);
+                referenceSupplier.get(),
+                command.walletId(),
+                command.customerId(),
+                command.amount(),
+                fee
+        );
+        payment.attachIdempotency(command.idempotencyKey(), fingerprint);
 
         CheckResult check = checksService.checkFraudRules(payment);
         if (!check.passed()) {
-            payment.moveTo(PaymentStatus.REJECTED);
-            repository.save(payment);
-            return InitiatePaymentResult.rejected(payment, check.reasonCode());
+            return reject(payment, check.reasonCode());
         }
-
-        boolean held = walletPort.holdFunds(
-                payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
-        if (!held) {
-            payment.moveTo(PaymentStatus.REJECTED);
-            repository.save(payment);
-            return InitiatePaymentResult.rejected(payment, "INSUFFICIENT_FUNDS");
-        }
-
-        payment.moveTo(PaymentStatus.FUNDS_HELD);
-        payment.moveTo(PaymentStatus.SENT_TO_BILLER);
-        repository.save(payment);
 
         BillerAdapter adapter = adapterForService.apply(command.serviceId());
+        String billerCode = adapter.billerCode();
+        payment.assignBillerCode(billerCode);
+
+        InitiatePaymentResult prepared = transactions.execute(
+                transaction -> prepareForSubmission(payment, command));
+
+        if (!prepared.isAccepted()) {
+            return prepared;
+        }
+
         BillerOutcome outcome = adapter.submitPayment(new BillerPayment(
                 payment.getPaymentReference(),
                 command.billerAccountRef(),
                 command.amount(),
-                command.fields()));
+                command.fields()
+        ));
+        Instant answeredAt = Instant.now();
 
-        InitiatePaymentResult result = applyOutcome(payment, outcome);
+        return transactions.execute(transaction ->
+                recordSubmissionOutcome(payment.getPaymentReference(), billerCode, outcome, answeredAt));
+    }
+
+    private InitiatePaymentResult prepareForSubmission(Payment payment, InitiatePaymentCommand command) {
+        boolean held = walletPort.holdFunds(
+                payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
+
+        if (!held) {
+            return reject(payment, "INSUFFICIENT_FUNDS");
+        }
+
+        payment.moveTo(PaymentStatus.FUNDS_HELD);
+        payment.moveTo(PaymentStatus.SENT_TO_BILLER);
+        return InitiatePaymentResult.accepted(notificationRegistration.saveWithRecipient(
+                payment, command.notificationRecipient()));
+    }
+
+    private InitiatePaymentResult recordSubmissionOutcome(
+            String reference,
+            String billerCode,
+            BillerOutcome outcome,
+            Instant answeredAt
+    ) {
+        PaymentStatus currentStatus = schedules.lockPaymentStatus(reference);
+        Payment payment = repository.findByPaymentReference(reference).orElseThrow();
+
+        if (currentStatus != PaymentStatus.SENT_TO_BILLER) {
+            return new InitiatePaymentResult(payment, payment.getReasonCode());
+        }
+
+        return notificationRegistration.recordOutcome(payment, () -> switch (outcome.kind()) {
+            case CONFIRMED -> {
+                settlement.complete(payment);
+                yield InitiatePaymentResult.accepted(payment);
+            }
+            case REFUSED -> {
+                settlement.failAndRefund(payment);
+                payment.recordReason(outcome.reasonCode());
+                yield InitiatePaymentResult.rejected(payment, outcome.reasonCode());
+            }
+            case PENDING -> {
+                if ("TOPUP_NET".equals(billerCode)) {
+                    schedules.scheduleAcceptedTopUp(reference, answeredAt);
+                }
+                yield InitiatePaymentResult.accepted(payment);
+            }
+            case TIMEOUT, TRANSPORT_ERROR -> {
+                settlement.markUnknown(payment);
+                schedules.scheduleUnknownPayment(reference, billerCode, answeredAt);
+                yield InitiatePaymentResult.accepted(payment);
+            }
+        });
+    }
+
+    private InitiatePaymentResult replay(Payment existing, String fingerprint) {
+        if (!fingerprint.equals(existing.getRequestFingerprint())) {
+            return InitiatePaymentResult.rejected(existing, "IDEMPOTENCY_CONFLICT");
+        }
+        return new InitiatePaymentResult(existing, existing.getReasonCode());
+    }
+
+    private InitiatePaymentResult reject(Payment payment, String reasonCode) {
+        payment.moveTo(PaymentStatus.REJECTED);
+        payment.recordReason(reasonCode);
         repository.save(payment);
-        return result;
-    }
-
-    private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
-        return switch (outcome.kind()) {
-            case CONFIRMED -> complete(payment);
-            case REFUSED -> failAndRefund(payment, outcome);
-            case PENDING -> InitiatePaymentResult.accepted(payment);
-            case TIMEOUT, TRANSPORT_ERROR -> markUnknown(payment);
-        };
-    }
-
-    private InitiatePaymentResult complete(Payment payment) {
-        settlement.complete(payment);
-        return InitiatePaymentResult.accepted(payment);
-    }
-
-    private InitiatePaymentResult failAndRefund(Payment payment, BillerOutcome outcome) {
-        settlement.failAndRefund(payment);
-        return InitiatePaymentResult.rejected(payment, outcome.reasonCode());
-    }
-
-    private InitiatePaymentResult markUnknown(Payment payment) {
-        settlement.markUnknown(payment);
-        return InitiatePaymentResult.accepted(payment);
+        return InitiatePaymentResult.rejected(payment, reasonCode);
     }
 }

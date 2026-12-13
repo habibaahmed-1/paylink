@@ -16,7 +16,7 @@ class PaymentQueryServiceTest {
     private final PaymentQueryService service = new PaymentQueryService(repository);
 
     private Payment store(String reference, Long walletId) {
-        Payment payment = new Payment(reference, walletId,
+        Payment payment = new Payment(reference, walletId, 1L,
                 new BigDecimal("100.00"), new BigDecimal("2.50"));
         repository.save(payment);
         return payment;

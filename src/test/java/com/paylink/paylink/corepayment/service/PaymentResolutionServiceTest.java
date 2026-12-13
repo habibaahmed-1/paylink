@@ -15,11 +15,10 @@ class PaymentResolutionServiceTest {
 
     private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
     private final FakeWalletPort wallet = new FakeWalletPort();
-    private final PaymentResolutionService service =
-            new PaymentResolutionService(repository, wallet);
+    private final PaymentResolutionService service = new PaymentResolutionService(repository, wallet);
 
     private Payment storedPayment(PaymentStatus... path) {
-        Payment payment = new Payment("PAY-3001", 1L, new BigDecimal("50.00"), new BigDecimal("1.00"));
+        Payment payment = new Payment("PAY-3001", 1L, 1L, new BigDecimal("50.00"), new BigDecimal("1.00"));
         for (PaymentStatus status : path) {
             payment.moveTo(status);
         }
@@ -110,8 +109,7 @@ class PaymentResolutionServiceTest {
     void pendingOutcomeChangesNothing() {
         Payment payment = storedPayment(PaymentStatus.FUNDS_HELD, PaymentStatus.SENT_TO_BILLER);
 
-        ResolutionResult result =
-                service.receiveConfirmedOutcome("PAY-3001", of(BillerOutcome.Kind.PENDING));
+        ResolutionResult result = service.receiveConfirmedOutcome("PAY-3001", of(BillerOutcome.Kind.PENDING));
 
         assertEquals(ResolutionResult.STILL_PENDING, result);
         assertEquals(PaymentStatus.SENT_TO_BILLER, payment.getStatus());
@@ -124,8 +122,7 @@ class PaymentResolutionServiceTest {
         Payment payment = storedPayment(
                 PaymentStatus.FUNDS_HELD, PaymentStatus.SENT_TO_BILLER, PaymentStatus.UNKNOWN);
 
-        ResolutionResult result =
-                service.receiveConfirmedOutcome("PAY-3001", of(BillerOutcome.Kind.TIMEOUT));
+        ResolutionResult result = service.receiveConfirmedOutcome("PAY-3001", of(BillerOutcome.Kind.TIMEOUT));
 
         assertEquals(ResolutionResult.STILL_PENDING, result);
         assertEquals(PaymentStatus.UNKNOWN, payment.getStatus());

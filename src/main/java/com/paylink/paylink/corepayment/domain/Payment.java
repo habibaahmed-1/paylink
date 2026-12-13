@@ -26,6 +26,12 @@ public class Payment {
     @Column(name = "wallet_id", nullable = false)
     private Long walletId;
 
+    @Column(name = "customer_id", nullable = false)
+    private Long customerId;
+
+    @Column(name = "biller_code", length = 64)
+    private String billerCode;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -39,16 +45,32 @@ public class Payment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
+    @Column(name = "reason_code", length = 64)
+    private String reasonCode;
+
+    @Column(name = "status_changed_at", nullable = false)
+    private Instant statusChangedAt = Instant.now();
+    
     protected Payment() {
         // required by JPA
     }
 
-    public Payment(String paymentReference, Long walletId, BigDecimal amount, BigDecimal fee) {
+    public Payment(String paymentReference, Long walletId, Long customerId,
+                   BigDecimal amount, BigDecimal fee) {
         if (paymentReference == null || paymentReference.isBlank()) {
             throw new IllegalArgumentException("Payment reference is required");
         }
         if (walletId == null) {
             throw new IllegalArgumentException("Wallet is required");
+        }
+        if (customerId == null) {
+            throw new IllegalArgumentException("Customer is required");
         }
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Amount must be positive");
@@ -58,20 +80,42 @@ public class Payment {
         }
         this.paymentReference = paymentReference;
         this.walletId = walletId;
+        this.customerId = customerId;
         this.amount = amount;
         this.fee = fee;
     }
 
+    public Long getCustomerId() {
+        return customerId;
+    }
+    
     public Long getId() {
         return id;
     }
-
+    
     public String getPaymentReference() {
         return paymentReference;
     }
-
+    
     public Long getWalletId() {
         return walletId;
+    }
+
+    public String getBillerCode() {
+        return billerCode;
+    }
+    
+    public Instant getStatusChangedAt() {
+        return statusChangedAt;
+    }
+    public void assignBillerCode(String billerCode) {
+        if (billerCode == null || billerCode.isBlank() || billerCode.length() > 64) {
+            throw new IllegalArgumentException("Biller code must contain 1 to 64 characters");
+        }
+        if (this.billerCode != null && !this.billerCode.equals(billerCode)) {
+            throw new IllegalStateException("Payment already belongs to another biller");
+        }
+        this.billerCode = billerCode;
     }
 
     public BigDecimal getAmount() {
@@ -95,10 +139,39 @@ public class Payment {
     }
 
     public void moveTo(PaymentStatus next) {
+        moveTo(next, Instant.now());
+    }
+
+    public void moveTo(PaymentStatus next, Instant at) {
         if (!status.canMoveTo(next)) {
             throw new IllegalStateException(
                     "Cannot move payment from " + status + " to " + next);
         }
         this.status = next;
+        this.statusChangedAt = at;
+    }
+
+    public void attachIdempotency(String idempotencyKey, String requestFingerprint) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+        this.idempotencyKey = idempotencyKey;
+        this.requestFingerprint = requestFingerprint;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
+    }
+
+    public void recordReason(String reasonCode) {
+        this.reasonCode = reasonCode;
+    }
+
+    public String getReasonCode() {
+        return reasonCode;
     }
 }
