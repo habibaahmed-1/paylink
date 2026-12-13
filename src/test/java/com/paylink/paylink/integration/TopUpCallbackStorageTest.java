@@ -117,4 +117,31 @@ class TopUpCallbackStorageTest {
                 """, String.class, reference, callback.externalEventId());
         assertEquals(List.of("APPLIED", "DUPLICATE"), decisions);
     }
+
+    @Test
+    void topUpCallbackForElectroCoPaymentIsAuditedAndLeavesPaymentUnchanged() {
+        String reference = "PAY-ELECTRO-CALLBACK-002";
+        Payment payment = new Payment(reference, 12L, 2L,
+                new BigDecimal("50.00"), new BigDecimal("1.00"));
+        payment.assignBillerCode("ELECTRO_CO");
+        payment.moveTo(PaymentStatus.FUNDS_HELD);
+        payment.moveTo(PaymentStatus.SENT_TO_BILLER);
+        payments.saveAndFlush(payment);
+
+        var callback = new VerifiedCallback(
+                "TOPUP_NET", reference, "TN-EVENT-002", "b".repeat(64),
+                new BillerOutcome(BillerOutcome.Kind.CONFIRMED, "TN-002", null, null)
+        );
+
+        handler.handle(callback);
+
+        assertEquals(PaymentStatus.SENT_TO_BILLER,
+                payments.findByPaymentReference(reference).orElseThrow().getStatus());
+
+        List<String> decisions = jdbc.queryForList("""
+            SELECT decision FROM topup_callback_audit
+            WHERE payment_reference = ? AND external_event_id = ?
+            """, String.class, reference, callback.externalEventId());
+        assertEquals(List.of("UNMATCHED"), decisions);
+    }
 }
