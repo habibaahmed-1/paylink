@@ -29,7 +29,7 @@ class AccountSchemaTest {
         ResourceDatabasePopulator populator =
                 new ResourceDatabasePopulator(
                         new ClassPathResource(
-                            "db/migration/V2026121301__create_customer_accounts.sql"
+                            "db/migration/V2026121305__create_customer_accounts.sql"
                         )
                 );
 

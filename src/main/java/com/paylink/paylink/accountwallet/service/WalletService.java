@@ -1,6 +1,8 @@
 package com.paylink.paylink.accountwallet.service;
 
 import java.math.BigDecimal;
+import java.math.RoundingMode;
+import java.util.List;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
@@ -11,6 +13,7 @@ import com.paylink.paylink.accountwallet.domain.WalletBalance;
 import com.paylink.paylink.accountwallet.repository.LedgerEntryRepository;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
+import java.math.RoundingMode;
 @Service
 public class WalletService implements WalletPort {
 
@@ -234,5 +237,43 @@ public class WalletService implements WalletPort {
         ledgerRepository.append(entry);
 
         return true;
+    }
+
+    @Transactional(readOnly = true)
+    public List<LedgerEntry> getHistory(Long walletId) {
+
+        if (walletId == null) {
+            throw new IllegalArgumentException("Invalid wallet ID");
+        }
+
+        return ledgerRepository.findByWalletId(walletId);
+    }
+
+    @Transactional
+    public boolean topUp(
+            Long walletId,
+            BigDecimal amount,
+            String requestId
+    ) {
+
+        if (amount == null
+                || requestId == null
+                || requestId.isBlank()
+                || requestId.length() > 100) {
+            return false;
+        }
+
+        amount = amount.setScale(2, RoundingMode.HALF_UP);
+
+        if (amount.compareTo(new BigDecimal("5.00")) < 0
+                || amount.compareTo(new BigDecimal("10000.00")) > 0) {
+            return false;
+        }
+
+        return creditWallet(
+                walletId,
+                amount,
+                "TOPUP:" + requestId
+        );
     }
 }
