@@ -4,7 +4,9 @@ import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.TopUpNetCallbackHandler;
 import com.paylink.paylink.integration.ports.TopUpPaymentStore;
 import com.paylink.paylink.integration.ports.VerifiedCallback;
+import com.paylink.paylink.integration.service.PaymentNotificationListener.PaymentStatusChanged;
 import com.paylink.paylink.shared.contracts.WalletPort;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -28,13 +30,16 @@ public class TopUpNetPaymentHandler implements TopUpNetCallbackHandler {
 
     private final Optional<TopUpPaymentStore> payments;
     private final Optional<WalletPort> wallets;
+    private final ApplicationEventPublisher events;
 
     public TopUpNetPaymentHandler(
             Optional<TopUpPaymentStore> payments,
-            Optional<WalletPort> wallets
+            Optional<WalletPort> wallets,
+            ApplicationEventPublisher events
     ) {
         this.payments = payments;
         this.wallets = wallets;
+        this.events = events;
     }
 
     @Override
@@ -72,22 +77,31 @@ public class TopUpNetPaymentHandler implements TopUpNetCallbackHandler {
         }
 
         var wallet = wallets.orElseThrow(() -> unavailable("Wallet unavailable"));
+        PaymentStatusChanged notification;
 
         if (confirmed) {
             if (!wallet.captureHeldFunds(reference)) {
                 throw unavailable("Could not capture the hold");
             }
             payment.moveTo(COMPLETED);
+            notification = new PaymentStatusChanged(reference, COMPLETED, null);
         } else {
             payment.moveTo(FAILED);
             if (!wallet.releaseHeldFunds(reference)) {
                 throw unavailable("Could not release the hold");
             }
             payment.moveTo(REFUNDED);
+
+            String reason = outcome.reasonMessage();
+            if (reason == null || reason.isBlank()) {
+                reason = outcome.reasonCode();
+            }
+            notification = new PaymentStatusChanged(reference, FAILED, reason);
         }
 
         store.save(reference, payment, outcome);
         store.audit(callback, APPLIED);
+        events.publishEvent(notification);
     }
 
     private static ResponseStatusException unavailable(String reason) {

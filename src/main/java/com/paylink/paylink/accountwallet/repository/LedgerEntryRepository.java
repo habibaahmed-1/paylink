@@ -15,4 +15,6 @@ public interface LedgerEntryRepository {
             String reference,
             String operationType
     );
+
+    boolean lockWallet(Long walletId);
 }
