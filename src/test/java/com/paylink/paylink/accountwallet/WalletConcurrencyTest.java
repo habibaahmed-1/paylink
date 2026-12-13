@@ -165,4 +165,71 @@ class WalletConcurrencyTest {
             executor.shutdownNow();
         }
     }
+
+    @Test
+    void shouldAllowOnlyOneTerminalOperation() throws Exception {
+
+        assertTrue(service.holdFunds(
+                1L,
+                new BigDecimal("300.00"),
+                "PAY-003"
+        ));
+
+        ExecutorService executor =
+                Executors.newFixedThreadPool(2);
+
+        CountDownLatch start = new CountDownLatch(1);
+
+        try {
+            Future<Boolean> capture = executor.submit(() -> {
+                start.await();
+                return service.captureHeldFunds("PAY-003");
+            });
+
+            Future<Boolean> release = executor.submit(() -> {
+                start.await();
+                return service.releaseHeldFunds("PAY-003");
+            });
+
+            start.countDown();
+
+            boolean captured = capture.get(10, TimeUnit.SECONDS);
+            boolean released = release.get(10, TimeUnit.SECONDS);
+
+            assertNotEquals(captured, released);
+
+            Integer terminalEntries = jdbc.queryForObject("""
+                    SELECT COUNT(*)
+                    FROM wallet_ledger_entries
+                    WHERE reference = 'PAY-003'
+                    AND operation_type IN ('CAPTURE', 'RELEASE')
+                    """, Integer.class);
+
+            assertEquals(1, terminalEntries);
+
+            BigDecimal held = jdbc.queryForObject("""
+                    SELECT SUM(held_delta)
+                    FROM wallet_ledger_entries
+                    WHERE wallet_id = 1
+                    """, BigDecimal.class);
+
+            assertEquals(new BigDecimal("0.00"), held);
+
+            BigDecimal available = jdbc.queryForObject("""
+                    SELECT SUM(available_delta)
+                    FROM wallet_ledger_entries
+                    WHERE wallet_id = 1
+                    """, BigDecimal.class);
+
+            assertEquals(
+                    captured
+                        ? new BigDecimal("200.00")
+                        : new BigDecimal("500.00"),
+                    available
+            );
+
+        } finally {
+            executor.shutdownNow();
+        }
+    }
 }

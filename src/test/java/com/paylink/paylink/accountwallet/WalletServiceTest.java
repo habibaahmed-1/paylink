@@ -34,6 +34,8 @@ class WalletServiceTest {
         LedgerEntryRepository ledgerRepository =
                 mock(LedgerEntryRepository.class);
 
+        when(ledgerRepository.lockWallet(1L)).thenReturn(true);
+
         List<LedgerEntry> entries = List.of(
                 new LedgerEntry(
                         walletId,
@@ -77,6 +79,8 @@ class WalletServiceTest {
 
         LedgerEntryRepository ledgerRepository =
                 mock(LedgerEntryRepository.class);
+        when(ledgerRepository.lockWallet(2L)).thenReturn(true);
+
 
         when(ledgerRepository.findByWalletId(walletId))
                 .thenReturn(List.of());
@@ -102,7 +106,8 @@ class WalletServiceTest {
         @Test
         void shouldCreditWalletByAppendingLedgerEntry() {
                 LedgerEntryRepository ledgerEntryRepository =
-                mock(LedgerEntryRepository.class);
+                        mock(LedgerEntryRepository.class);
+                when(ledgerEntryRepository.lockWallet(1L)).thenReturn(true);
 
                 WalletService walletService =
                 new WalletService(ledgerEntryRepository);
@@ -137,6 +142,9 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
+                
+                
+                when(repository.lockWallet(1L)).thenReturn(true);
 
                 WalletService service = new WalletService(repository);
 
@@ -168,6 +176,8 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
+                        
+                when(repository.lockWallet(1L)).thenReturn(true);
 
                 WalletService service = new WalletService(repository);
 
@@ -202,6 +212,8 @@ class WalletServiceTest {
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
 
+                when(repository.lockWallet(1L)).thenReturn(true);
+
                 WalletService service = new WalletService(repository);
 
                 assertFalse(service.creditWallet(
@@ -224,6 +236,7 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
+                when(repository.lockWallet(1L)).thenReturn(true);
 
                 WalletService service =
                         new WalletService(repository);
@@ -258,6 +271,8 @@ class WalletServiceTest {
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
 
+                when(repository.lockWallet(1L)).thenReturn(true);
+
                 WalletService service =
                         new WalletService(repository);
 
@@ -290,6 +305,8 @@ class WalletServiceTest {
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
 
+                when(repository.lockWallet(1L)).thenReturn(true);
+
                 WalletService service =
                         new WalletService(repository);
 
@@ -321,7 +338,7 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
-
+                when(repository.lockWallet(1L)).thenReturn(true);
                 WalletService service =
                         new WalletService(repository);
 
@@ -351,7 +368,7 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
-
+                when(repository.lockWallet(1L)).thenReturn(true);
                 WalletService service =
                         new WalletService(repository);
 
@@ -392,7 +409,7 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
-
+                when(repository.lockWallet(1L)).thenReturn(true);
                 WalletService service =
                         new WalletService(repository);
 
@@ -436,7 +453,7 @@ class WalletServiceTest {
 
                 LedgerEntryRepository repository =
                         mock(LedgerEntryRepository.class);
-
+                when(repository.lockWallet(1L)).thenReturn(true);
                 WalletService service =
                         new WalletService(repository);
 

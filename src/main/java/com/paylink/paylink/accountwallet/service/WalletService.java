@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.util.Optional;
 
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 
 import com.paylink.paylink.accountwallet.domain.LedgerEntry;
 import com.paylink.paylink.accountwallet.domain.WalletBalance;
@@ -37,6 +38,7 @@ public class WalletService implements WalletPort {
         return new WalletBalance(availableBalance, heldBalance);
     }
     @Override
+    @Transactional
     public boolean holdFunds(
             Long walletId,
             BigDecimal amount,
@@ -49,6 +51,9 @@ public class WalletService implements WalletPort {
 
         if (walletId == null || paymentReference == null
                 || paymentReference.isBlank()) {
+            return false;
+        }
+        if (!ledgerRepository.lockWallet(walletId)) {
             return false;
         }
 
@@ -86,6 +91,7 @@ public class WalletService implements WalletPort {
 
   
     @Override
+    @Transactional
     public boolean captureHeldFunds(String paymentReference) {
 
         if (paymentReference == null
@@ -99,6 +105,10 @@ public class WalletService implements WalletPort {
                 );
 
         if (holdEntry.isEmpty()) {
+            return false;
+        }
+        if (!ledgerRepository.lockWallet(
+                holdEntry.get().walletId())) {
             return false;
         }
 
@@ -130,6 +140,7 @@ public class WalletService implements WalletPort {
     }
 
    @Override
+    @Transactional
     public boolean releaseHeldFunds(String paymentReference) {
 
         if (paymentReference == null
@@ -143,6 +154,10 @@ public class WalletService implements WalletPort {
                 );
 
         if (holdEntry.isEmpty()) {
+            return false;
+        }
+        if (!ledgerRepository.lockWallet(
+                holdEntry.get().walletId())) {
             return false;
         }
 
@@ -173,7 +188,8 @@ public class WalletService implements WalletPort {
         return true;
     }
 
-        @Override
+    @Override
+    @Transactional
     public boolean creditWallet(
             Long walletId,
             BigDecimal amount,
@@ -186,6 +202,9 @@ public class WalletService implements WalletPort {
 
         if (walletId == null || reference == null
                 || reference.isBlank()) {
+            return false;
+        }
+        if (!ledgerRepository.lockWallet(walletId)) {
             return false;
         }
 
