@@ -55,4 +55,9 @@ public class JpaPaymentRepositoryAdapter implements PaymentRepository, PaymentAc
     public Optional<Payment> findByCustomerIdAndIdempotencyKey(Long customerId, String idempotencyKey) {
         return jpa.findByCustomerIdAndIdempotencyKey(customerId, idempotencyKey);
     }
+
+    @Override
+    public java.util.List<Payment> findStaleByStatus(PaymentStatus status, Instant changedBefore) {
+        return jpa.findByStatusAndStatusChangedAtBefore(status, changedBefore);
+    }
 }

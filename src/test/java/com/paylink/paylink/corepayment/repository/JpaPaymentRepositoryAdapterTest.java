@@ -156,4 +156,20 @@ class JpaPaymentRepositoryAdapterTest {
         assertEquals(payment.getPaymentReference(), found.getPaymentReference());
         assertEquals("abc123", found.getRequestFingerprint());
     }
+
+    @Test
+    void findsStalePaymentsByStatus() {
+        Instant old = Instant.now().minusSeconds(3600);
+        Payment stale = newPayment(1L);
+        stale.moveTo(PaymentStatus.FUNDS_HELD, old);
+        stale.moveTo(PaymentStatus.SENT_TO_BILLER, old);
+        adapter.save(stale);
+        flushAndClear();
+
+        java.util.List<Payment> found = adapter.findStaleByStatus(
+                PaymentStatus.SENT_TO_BILLER, Instant.now().minusSeconds(60));
+
+        assertTrue(found.stream()
+                .anyMatch(p -> p.getPaymentReference().equals(stale.getPaymentReference())));
+    }
 }

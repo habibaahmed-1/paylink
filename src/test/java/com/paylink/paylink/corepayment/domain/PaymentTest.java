@@ -84,4 +84,14 @@ class PaymentTest {
                 () -> new Payment("PAY-1001", 1L, null,
                         new BigDecimal("350.00"), new BigDecimal("2.50")));
     }
+
+    @Test
+    void moveToRecordsWhenTheStatusChanged() {
+        Payment payment = newPayment();
+        java.time.Instant at = java.time.Instant.parse("2026-12-13T10:00:00Z");
+
+        payment.moveTo(PaymentStatus.FUNDS_HELD, at);
+
+        assertEquals(at, payment.getStatusChangedAt());
+    }
 }

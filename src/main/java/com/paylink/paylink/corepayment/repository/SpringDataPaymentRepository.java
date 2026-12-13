@@ -44,4 +44,6 @@ public interface SpringDataPaymentRepository extends JpaRepository<Payment, Long
     Optional<Payment> findByCustomerIdAndIdempotencyKey(
             Long customerId, String idempotencyKey
     );
+
+    java.util.List<Payment> findByStatusAndStatusChangedAtBefore(PaymentStatus status, Instant before);
 }

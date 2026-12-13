@@ -31,4 +31,14 @@ class BlockedAccountCheckTest {
         assertFalse(result.passed());
         assertEquals("ACCOUNT_BLOCKED", result.reasonCode());
     }
+
+    @Test
+    void rejectsWhenTheCustomerDoesNotExist() {
+        access.customerNotFound = true;
+
+        CheckResult result = check.check(payment);
+
+        assertFalse(result.passed());
+        assertEquals("CUSTOMER_NOT_FOUND", result.reasonCode());
+    }
 }
