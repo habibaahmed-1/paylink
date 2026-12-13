@@ -60,6 +60,29 @@ public class PaymentRecheckSettlement {
     }
 
     public Result apply(String paymentReference, BillerOutcome outcome) {
+        return settleUnknown(
+                paymentReference,
+                outcome,
+                "Biller confirmed payment during status check",
+                "Biller refused payment during status check"
+        );
+    }
+
+    public Result applyReconciliation(String paymentReference, BillerOutcome outcome) {
+        return settleUnknown(
+                paymentReference,
+                outcome,
+                "Daily settlement file confirmed receipt of payment",
+                "Complete daily settlement file confirmed non-receipt of payment"
+        );
+    }
+
+    private Result settleUnknown(
+            String paymentReference,
+            BillerOutcome outcome,
+            String captureReason,
+            String releaseReason
+    ) {
         Payment payment = entityManager.createQuery("""
                         select p from Payment p
                         where p.paymentReference = :reference
@@ -68,7 +91,8 @@ public class PaymentRecheckSettlement {
                 .setLockMode(LockModeType.PESSIMISTIC_WRITE)
                 .getSingleResult();
 
-        // The caller may already have loaded this payment before querying the biller.
+        // The report or runner may already have loaded this payment.
+        // Refresh under the lock before deciding whether to move funds.
         entityManager.refresh(payment, LockModeType.PESSIMISTIC_WRITE);
 
         if (payment.getStatus() != PaymentStatus.UNKNOWN) {
@@ -78,31 +102,35 @@ public class PaymentRecheckSettlement {
         return switch (outcome.kind()) {
             case CONFIRMED -> {
                 if (!wallets.getObject().captureHeldFunds(paymentReference)) {
-                    throw new IllegalStateException("Could not capture hold for " + paymentReference);
+                    throw new IllegalStateException(
+                            "Could not capture hold for " + paymentReference);
                 }
 
                 payment.moveTo(PaymentStatus.COMPLETED);
-                recordMovement(payment, "CAPTURE", "Biller confirmed payment during status check");
-                events.publishEvent(new Rechecked(paymentReference, PaymentStatus.COMPLETED, null));
+                recordMovement(payment, "CAPTURE", captureReason);
+                events.publishEvent(
+                        new Rechecked(paymentReference, PaymentStatus.COMPLETED, null));
                 yield Result.STOP_CHECKING;
             }
 
             case REFUSED -> {
                 if (!wallets.getObject().releaseHeldFunds(paymentReference)) {
-                    throw new IllegalStateException("Could not release hold for " + paymentReference);
+                    throw new IllegalStateException(
+                            "Could not release hold for " + paymentReference);
                 }
 
                 payment.recordReason(outcome.reasonCode());
                 payment.moveTo(PaymentStatus.FAILED);
                 payment.moveTo(PaymentStatus.REFUNDED);
-                recordMovement(payment, "RELEASE", "Biller refused payment during status check");
+                recordMovement(payment, "RELEASE", releaseReason);
 
                 String reason = outcome.reasonMessage();
                 if (reason == null || reason.isBlank()) {
                     reason = outcome.reasonCode();
                 }
 
-                events.publishEvent(new Rechecked(paymentReference, PaymentStatus.FAILED, reason));
+                events.publishEvent(
+                        new Rechecked(paymentReference, PaymentStatus.FAILED, reason));
                 yield Result.STOP_CHECKING;
             }
 
