@@ -73,15 +73,10 @@ public class PaymentRecheckRunner {
     }
 
     private void handleCallbackDeadline(ScheduledPayment job, Instant now) {
-        // Only transition if a final callback has not already settled the payment.
-        int changed = jdbc.update("""
-                UPDATE payments
-                SET status = 'UNKNOWN'
-                WHERE payment_reference = ? AND status = 'SENT_TO_BILLER'
-                """, job.paymentReference());
+        String reference = job.paymentReference();
 
-        if (changed == 0) {
-            removeSchedule(job.paymentReference());
+        if (!settlement.markUnknownAfterCallbackDeadline(reference)) {
+            removeSchedule(reference);
             return;
         }
 
@@ -95,7 +90,7 @@ public class PaymentRecheckRunner {
                 """,
                 now.atOffset(ZoneOffset.UTC),
                 firstCheck.atOffset(ZoneOffset.UTC),
-                job.paymentReference());
+                reference);
     }
 
     private void recheckUnknownPayment(ScheduledPayment job) {

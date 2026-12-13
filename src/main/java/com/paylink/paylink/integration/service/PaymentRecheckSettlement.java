@@ -5,9 +5,12 @@ import com.paylink.paylink.corepayment.domain.PaymentStatus;
 import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.shared.audit.PaymentAuditService;
 import com.paylink.paylink.shared.contracts.WalletPort;
+import com.paylink.paylink.shared.events.PaymentOutcomeNotification.Rechecked;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
 import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.context.ApplicationEventPublisher;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
@@ -24,15 +27,36 @@ public class PaymentRecheckSettlement {
     private final EntityManager entityManager;
     private final ObjectProvider<WalletPort> wallets;
     private final PaymentAuditService audit;
+    private final JdbcTemplate jdbc;
+    private final ApplicationEventPublisher events;
 
     public PaymentRecheckSettlement(
             EntityManager entityManager,
             ObjectProvider<WalletPort> wallets,
-            PaymentAuditService audit
+            PaymentAuditService audit,
+            JdbcTemplate jdbc,
+            ApplicationEventPublisher events
     ) {
         this.entityManager = entityManager;
         this.wallets = wallets;
         this.audit = audit;
+        this.jdbc = jdbc;
+        this.events = events;
+    }
+
+    public boolean markUnknownAfterCallbackDeadline(String reference) {
+        int changed = jdbc.update("""
+                UPDATE payments
+                SET status = 'UNKNOWN'
+                WHERE payment_reference = ? AND status = 'SENT_TO_BILLER'
+                """, reference);
+
+        if (changed == 0) {
+            return false;
+        }
+
+        events.publishEvent(new Rechecked(reference, PaymentStatus.UNKNOWN, null));
+        return true;
     }
 
     public Result apply(String paymentReference, BillerOutcome outcome) {
@@ -59,8 +83,10 @@ public class PaymentRecheckSettlement {
 
                 payment.moveTo(PaymentStatus.COMPLETED);
                 recordMovement(payment, "CAPTURE", "Biller confirmed payment during status check");
+                events.publishEvent(new Rechecked(paymentReference, PaymentStatus.COMPLETED, null));
                 yield Result.STOP_CHECKING;
             }
+
             case REFUSED -> {
                 if (!wallets.getObject().releaseHeldFunds(paymentReference)) {
                     throw new IllegalStateException("Could not release hold for " + paymentReference);
@@ -70,8 +96,16 @@ public class PaymentRecheckSettlement {
                 payment.moveTo(PaymentStatus.FAILED);
                 payment.moveTo(PaymentStatus.REFUNDED);
                 recordMovement(payment, "RELEASE", "Biller refused payment during status check");
+
+                String reason = outcome.reasonMessage();
+                if (reason == null || reason.isBlank()) {
+                    reason = outcome.reasonCode();
+                }
+
+                events.publishEvent(new Rechecked(paymentReference, PaymentStatus.FAILED, reason));
                 yield Result.STOP_CHECKING;
             }
+
             case PENDING, TIMEOUT, TRANSPORT_ERROR -> Result.STILL_UNKNOWN;
         };
     }
