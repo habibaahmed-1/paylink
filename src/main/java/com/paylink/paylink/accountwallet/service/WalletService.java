@@ -3,11 +3,14 @@ package com.paylink.paylink.accountwallet.service;
 import java.math.BigDecimal;
 import java.util.Optional;
 
+import org.springframework.stereotype.Service;
+
 import com.paylink.paylink.accountwallet.domain.LedgerEntry;
 import com.paylink.paylink.accountwallet.domain.WalletBalance;
 import com.paylink.paylink.accountwallet.repository.LedgerEntryRepository;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
+@Service
 public class WalletService implements WalletPort {
 
     private static final BigDecimal ZERO_BALANCE =
