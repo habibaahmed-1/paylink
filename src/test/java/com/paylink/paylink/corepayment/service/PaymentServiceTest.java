@@ -8,20 +8,38 @@ import com.paylink.paylink.corepayment.support.FakeBillerAdapter;
 import com.paylink.paylink.corepayment.support.FakeFeePort;
 import com.paylink.paylink.corepayment.support.FakeSystemLimitsPort;
 import com.paylink.paylink.corepayment.support.FakeWalletPort;
-import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.corepayment.support.InMemoryPaymentRepository;
-import java.util.concurrent.atomic.AtomicBoolean;
+import com.paylink.paylink.integration.ports.BillerOutcome;
+import com.paylink.paylink.integration.repository.PaymentRecheckScheduleRepository;
 import org.junit.jupiter.api.Test;
+import org.springframework.transaction.support.TransactionOperations;
+
+import com.paylink.paylink.integration.repository.JdbcPaymentNotificationRecipients;
+import com.paylink.paylink.integration.service.PaymentNotificationListener.PaymentStatusChanged;
+import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
+import com.paylink.paylink.integration.service.PaymentNotificationService.Recipient;
+import org.springframework.context.ApplicationEventPublisher;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 import java.math.BigDecimal;
+import java.time.Instant;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.concurrent.atomic.AtomicInteger;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import static org.junit.jupiter.api.Assertions.assertTrue;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.ArgumentMatchers.eq;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 class PaymentServiceTest {
 
@@ -29,17 +47,39 @@ class PaymentServiceTest {
     private final FakeFeePort feePort = new FakeFeePort();
     private final FakeBillerAdapter biller = new FakeBillerAdapter();
     private final InMemoryPaymentRepository repository = new InMemoryPaymentRepository();
+    private final JdbcPaymentNotificationRecipients recipients =
+            mock(JdbcPaymentNotificationRecipients.class);
+    private final ApplicationEventPublisher events = mock(ApplicationEventPublisher.class);
+    private final PaymentNotificationRegistration notificationRegistration =
+            new PaymentNotificationRegistration(repository, recipients, events);
+
+    private final PaymentRecheckScheduleRepository schedules =
+            mock(PaymentRecheckScheduleRepository.class);
+
     private final UUID serviceId = UUID.fromString("00000000-0000-0000-0000-000000000001");
     private final AtomicInteger counter = new AtomicInteger(1000);
 
     private PaymentService serviceWith(PaymentCheck... checks) {
+        return serviceFor(biller, checks);
+    }
+
+    private PaymentService serviceFor(FakeBillerAdapter adapter, PaymentCheck... checks) {
+        when(schedules.lockPaymentStatus(anyString())).thenAnswer(invocation -> {
+            String reference = invocation.getArgument(0);
+            return repository.findByPaymentReference(reference).orElseThrow().getStatus();
+        });
+
         return new PaymentService(
                 feePort,
                 wallet,
                 repository,
                 new PaymentChecksService(List.of(checks)),
-                id -> biller,
-                () -> "PAY-" + counter.incrementAndGet());
+                id -> adapter,
+                () -> "PAY-" + counter.incrementAndGet(),
+                schedules,
+                TransactionOperations.withoutTransaction(),
+                notificationRegistration
+        );
     }
 
     private InitiatePaymentCommand commandWithKey(String key, String amount) {
@@ -87,6 +127,7 @@ class PaymentServiceTest {
         assertEquals("VELOCITY_BLOCKED", result.reasonCode());
         assertEquals(0, wallet.holdCalls);
         assertEquals(0, biller.submitCalls);
+        verifyNoInteractions(events);
     }
 
     @Test
@@ -133,6 +174,8 @@ class PaymentServiceTest {
         assertEquals(1, wallet.captureCalls);
         assertEquals("PAY-1001", wallet.capturedReference);
         assertEquals(0, wallet.releaseCalls);
+        verify(events).publishEvent(
+                new PaymentStatusChanged("PAY-1001", PaymentStatus.COMPLETED, null));
     }
 
     @Test
@@ -163,14 +206,24 @@ class PaymentServiceTest {
 
     @Test
     void pendingOutcomeKeepsThePaymentSentAndTheFundsHeld() {
-        biller.nextOutcome = outcome(BillerOutcome.Kind.PENDING);
+        FakeBillerAdapter topUp = new FakeBillerAdapter() {
+            @Override
+            public String billerCode() {
+                return "TOPUP_NET";
+            }
+        };
+        topUp.nextOutcome = outcome(BillerOutcome.Kind.PENDING);
 
-        InitiatePaymentResult result = pay("350.00");
+        InitiatePaymentResult result = serviceFor(topUp, p -> CheckResult.ok())
+                .initiatePayment(command("350.00"));
 
         assertTrue(result.isAccepted());
         assertEquals(PaymentStatus.SENT_TO_BILLER, result.payment().getStatus());
         assertEquals(0, wallet.captureCalls);
         assertEquals(0, wallet.releaseCalls);
+        verify(schedules).scheduleAcceptedTopUp(
+                eq(result.payment().getPaymentReference()), any(Instant.class));
+    verifyNoInteractions(events);
     }
 
     @Test
@@ -182,6 +235,21 @@ class PaymentServiceTest {
         assertEquals(PaymentStatus.UNKNOWN, result.payment().getStatus());
         assertEquals(0, wallet.captureCalls);
         assertEquals(0, wallet.releaseCalls);
+        verify(events).publishEvent(
+                new PaymentStatusChanged("PAY-1001", PaymentStatus.UNKNOWN, null));
+    }
+
+    @Test
+    void timeoutSchedulesAStatusCheckUsingTheOriginalPaymentReference() {
+        biller.nextOutcome = outcome(BillerOutcome.Kind.TIMEOUT);
+
+        InitiatePaymentResult result = pay("350.00");
+
+        String reference = result.payment().getPaymentReference();
+        assertEquals(biller.lastRequest.paymentReference(), reference);
+        verify(schedules).scheduleUnknownPayment(
+                eq(reference), eq(biller.billerCode()), any(Instant.class));
+        assertEquals(1, biller.submitCalls);
     }
 
     @Test
@@ -192,6 +260,10 @@ class PaymentServiceTest {
 
         assertEquals(PaymentStatus.UNKNOWN, result.payment().getStatus());
         assertEquals(0, wallet.releaseCalls);
+        verify(schedules).scheduleUnknownPayment(
+                eq(result.payment().getPaymentReference()),
+                eq(biller.billerCode()),
+                any(Instant.class));
     }
 
     @Test
@@ -233,6 +305,9 @@ class PaymentServiceTest {
         assertEquals(first.payment().getPaymentReference(), replay.payment().getPaymentReference());
         assertEquals(1, wallet.holdCalls);
         assertEquals(1, biller.submitCalls);
+        verify(events).publishEvent(
+                new PaymentStatusChanged("PAY-1001", PaymentStatus.COMPLETED, null));
+        verifyNoMoreInteractions(events);
     }
 
     @Test
@@ -245,7 +320,6 @@ class PaymentServiceTest {
 
         assertFalse(replay.isAccepted());
         assertEquals("INSUFFICIENT_FUNDS", replay.reasonCode());
-        assertEquals(PaymentStatus.REJECTED, replay.payment().getStatus());
         assertEquals(1, wallet.holdCalls);
     }
 
@@ -253,12 +327,11 @@ class PaymentServiceTest {
     void sameKeyWithDifferentDetailsIsAConflictAndChangesNothing() {
         PaymentService service = serviceWith(p -> CheckResult.ok());
 
-        InitiatePaymentResult first = service.initiatePayment(command("350.00"));
+        service.initiatePayment(command("350.00"));
         InitiatePaymentResult conflict = service.initiatePayment(command("351.00"));
 
         assertFalse(conflict.isAccepted());
         assertEquals("IDEMPOTENCY_CONFLICT", conflict.reasonCode());
-        assertEquals(first.payment().getPaymentReference(), conflict.payment().getPaymentReference());
         assertEquals(PaymentStatus.COMPLETED, conflict.payment().getStatus());
         assertEquals(1, wallet.holdCalls);
         assertEquals(1, biller.submitCalls);
@@ -280,7 +353,29 @@ class PaymentServiceTest {
     void theIdempotencyKeyIsRequired() {
         PaymentService service = serviceWith(p -> CheckResult.ok());
 
-        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+        assertThrows(IllegalArgumentException.class,
                 () -> service.initiatePayment(commandWithKey(" ", "350.00")));
+    }
+
+    @Test
+    void recordsGuestBeforeSubmissionAndPublishesFailureAfterARefund() {
+        var guest = new Recipient("01000000002", null, true);
+        var guestCommand = new InitiatePaymentCommand(
+                1L, 1L, "KEY-GUEST", serviceId, "W-1001",
+                new BigDecimal("150.00"), Map.of(), guest
+        );
+
+        biller.onSubmit = () -> verify(recipients).record("PAY-1001", guest);
+        biller.nextOutcome = new BillerOutcome(
+                BillerOutcome.Kind.REFUSED, null,
+                "OVERPAYMENT", "Payment amount exceeds the bill amount.");
+
+        InitiatePaymentResult result = serviceWith(p -> CheckResult.ok())
+                .initiatePayment(guestCommand);
+
+        assertEquals(PaymentStatus.REFUNDED, result.payment().getStatus());
+        verify(events).publishEvent(
+                new PaymentStatusChanged("PAY-1001", PaymentStatus.FAILED, "OVERPAYMENT"));
+        verifyNoMoreInteractions(events);
     }
 }

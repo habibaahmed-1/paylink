@@ -73,4 +73,20 @@ public class JdbcLedgerEntryRepository
 
         return entries.stream().findFirst();
     }
+
+        @Override
+        public boolean lockWallet(Long walletId) {
+
+                List<Long> walletIds = jdbc.query("""
+                        SELECT id
+                        FROM wallets
+                        WHERE id = ?
+                        FOR UPDATE
+                        """,
+                        (rs, rowNum) -> rs.getLong("id"),
+                        walletId
+                );
+
+                return !walletIds.isEmpty();
+        }
 }
