@@ -6,6 +6,7 @@ import com.paylink.paylink.integration.service.PaymentNotificationListener;
 import com.paylink.paylink.integration.service.PaymentNotificationListener.PaymentStatusChanged;
 import com.paylink.paylink.integration.service.PaymentNotificationService;
 import com.paylink.paylink.integration.service.PaymentNotificationService.Recipient;
+import com.paylink.paylink.shared.events.PaymentOutcomeNotification.Rechecked;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -103,5 +104,18 @@ class PaymentNotificationListenerTest {
                         REF, PaymentStatus.SENT_TO_BILLER, null)));
 
         verifyNoInteractions(recipients, notifications);
+    }
+
+    @Test
+    void dispatchesARecheckOutcomeOnlyAfterCommit() {
+        when(recipients.findByPaymentReference(REF)).thenReturn(Optional.of(customer));
+
+        transactions.executeWithoutResult(tx -> {
+            context.publishEvent(new Rechecked(REF, PaymentStatus.COMPLETED, null));
+            verifyNoInteractions(recipients, notifications);
+        });
+
+        verify(notifications).notifyCustomer(REF, PaymentStatus.COMPLETED, null, customer);
+        verifyNoMoreInteractions(notifications);
     }
 }
