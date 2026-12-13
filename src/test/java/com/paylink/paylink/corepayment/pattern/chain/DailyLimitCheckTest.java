@@ -70,4 +70,14 @@ class DailyLimitCheckTest {
         check.check(paymentOf("100.00"));
         assertEquals(Instant.parse("2026-12-11T22:00:00Z"), askedSince.get());
     }
+
+    @Test
+    void rejectsWhenTheCustomerDoesNotExist() {
+        access.customerNotFound = true;
+
+        CheckResult result = check.check(paymentOf("100.00"));
+
+        assertFalse(result.passed());
+        assertEquals("CUSTOMER_NOT_FOUND", result.reasonCode());
+    }
 }

@@ -54,6 +54,9 @@ public class Payment {
     @Column(name = "reason_code", length = 64)
     private String reasonCode;
 
+    @Column(name = "status_changed_at", nullable = false)
+    private Instant statusChangedAt = Instant.now();
+    
     protected Payment() {
         // required by JPA
     }
@@ -85,15 +88,15 @@ public class Payment {
     public Long getCustomerId() {
         return customerId;
     }
-
+    
     public Long getId() {
         return id;
     }
-
+    
     public String getPaymentReference() {
         return paymentReference;
     }
-
+    
     public Long getWalletId() {
         return walletId;
     }
@@ -101,7 +104,10 @@ public class Payment {
     public String getBillerCode() {
         return billerCode;
     }
-
+    
+    public Instant getStatusChangedAt() {
+        return statusChangedAt;
+    }
     public void assignBillerCode(String billerCode) {
         if (billerCode == null || billerCode.isBlank() || billerCode.length() > 64) {
             throw new IllegalArgumentException("Biller code must contain 1 to 64 characters");
@@ -133,11 +139,16 @@ public class Payment {
     }
 
     public void moveTo(PaymentStatus next) {
+        moveTo(next, Instant.now());
+    }
+
+    public void moveTo(PaymentStatus next, Instant at) {
         if (!status.canMoveTo(next)) {
             throw new IllegalStateException(
                     "Cannot move payment from " + status + " to " + next);
         }
         this.status = next;
+        this.statusChangedAt = at;
     }
 
     public void attachIdempotency(String idempotencyKey, String requestFingerprint) {
