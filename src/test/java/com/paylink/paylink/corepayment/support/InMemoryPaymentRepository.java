@@ -39,4 +39,15 @@ public class InMemoryPaymentRepository implements PaymentRepository {
         Collections.reverse(result);
         return result;
     }
+
+    @Override
+    public Optional<Payment> findByCustomerIdAndIdempotencyKey(Long customerId, String idempotencyKey) {
+        for (Payment payment : byReference.values()) {
+            if (payment.getCustomerId().equals(customerId)
+                    && idempotencyKey.equals(payment.getIdempotencyKey())) {
+                return Optional.of(payment);
+            }
+        }
+        return Optional.empty();
+    }
 }

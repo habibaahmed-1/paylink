@@ -26,6 +26,9 @@ public class Payment {
     @Column(name = "wallet_id", nullable = false)
     private Long walletId;
 
+    @Column(name = "customer_id", nullable = false)
+    private Long customerId;
+
     @Column(nullable = false, precision = 19, scale = 2)
     private BigDecimal amount;
 
@@ -39,16 +42,29 @@ public class Payment {
     @Column(name = "created_at", nullable = false)
     private Instant createdAt = Instant.now();
 
+    @Column(name = "idempotency_key", length = 100)
+    private String idempotencyKey;
+
+    @Column(name = "request_fingerprint", length = 64)
+    private String requestFingerprint;
+
+    @Column(name = "reason_code", length = 64)
+    private String reasonCode;
+
     protected Payment() {
         // required by JPA
     }
 
-    public Payment(String paymentReference, Long walletId, BigDecimal amount, BigDecimal fee) {
+    public Payment(String paymentReference, Long walletId, Long customerId,
+                    BigDecimal amount, BigDecimal fee) {
         if (paymentReference == null || paymentReference.isBlank()) {
             throw new IllegalArgumentException("Payment reference is required");
         }
         if (walletId == null) {
             throw new IllegalArgumentException("Wallet is required");
+        }
+        if (customerId == null) {
+            throw new IllegalArgumentException("Customer is required");
         }
         if (amount == null || amount.signum() <= 0) {
             throw new IllegalArgumentException("Amount must be positive");
@@ -58,8 +74,13 @@ public class Payment {
         }
         this.paymentReference = paymentReference;
         this.walletId = walletId;
+        this.customerId = customerId;
         this.amount = amount;
         this.fee = fee;
+    }
+
+    public Long getCustomerId() {
+        return customerId;
     }
 
     public Long getId() {
@@ -100,5 +121,29 @@ public class Payment {
                     "Cannot move payment from " + status + " to " + next);
         }
         this.status = next;
+    }
+
+    public void attachIdempotency(String idempotencyKey, String requestFingerprint) {
+        if (idempotencyKey == null || idempotencyKey.isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+        this.idempotencyKey = idempotencyKey;
+        this.requestFingerprint = requestFingerprint;
+    }
+
+    public void recordReason(String reasonCode) {
+        this.reasonCode = reasonCode;
+    }
+
+    public String getIdempotencyKey() {
+        return idempotencyKey;
+    }
+
+    public String getRequestFingerprint() {
+        return requestFingerprint;
+    }
+
+    public String getReasonCode() {
+        return reasonCode;
     }
 }

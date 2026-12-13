@@ -6,6 +6,8 @@ import java.util.UUID;
 
 public record InitiatePaymentCommand(
         Long walletId,
+        Long customerId,
+        String idempotencyKey,
         UUID serviceId,
         String billerAccountRef,
         BigDecimal amount,

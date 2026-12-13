@@ -42,9 +42,13 @@ class PaymentServiceTest {
                 () -> "PAY-" + counter.incrementAndGet());
     }
 
-    private InitiatePaymentCommand command(String amount) {
+    private InitiatePaymentCommand commandWithKey(String key, String amount) {
         return new InitiatePaymentCommand(
-                1L, serviceId, "12345678", new BigDecimal(amount), Map.of());
+                1L, 1L, key, serviceId, "12345678", new BigDecimal(amount), Map.of());
+    }
+
+    private InitiatePaymentCommand command(String amount) {
+        return commandWithKey("KEY-1", amount);
     }
 
     private InitiatePaymentResult pay(String amount) {
@@ -217,5 +221,66 @@ class PaymentServiceTest {
         assertEquals(1, repository.saveCalls);
         assertEquals(PaymentStatus.REJECTED,
                 repository.findByPaymentReference("PAY-1001").orElseThrow().getStatus());
+    }
+
+    @Test
+    void replayWithTheSameKeyAndDetailsReturnsTheOriginalWithoutNewWork() {
+        PaymentService service = serviceWith(p -> CheckResult.ok());
+
+        InitiatePaymentResult first = service.initiatePayment(command("350.00"));
+        InitiatePaymentResult replay = service.initiatePayment(command("350.00"));
+
+        assertEquals(first.payment().getPaymentReference(), replay.payment().getPaymentReference());
+        assertEquals(1, wallet.holdCalls);
+        assertEquals(1, biller.submitCalls);
+    }
+
+    @Test
+    void replayOfARejectedPaymentReturnsTheSameRejection() {
+        wallet.holdResult = false;
+        PaymentService service = serviceWith(p -> CheckResult.ok());
+
+        service.initiatePayment(command("350.00"));
+        InitiatePaymentResult replay = service.initiatePayment(command("350.00"));
+
+        assertFalse(replay.isAccepted());
+        assertEquals("INSUFFICIENT_FUNDS", replay.reasonCode());
+        assertEquals(PaymentStatus.REJECTED, replay.payment().getStatus());
+        assertEquals(1, wallet.holdCalls);
+    }
+
+    @Test
+    void sameKeyWithDifferentDetailsIsAConflictAndChangesNothing() {
+        PaymentService service = serviceWith(p -> CheckResult.ok());
+
+        InitiatePaymentResult first = service.initiatePayment(command("350.00"));
+        InitiatePaymentResult conflict = service.initiatePayment(command("351.00"));
+
+        assertFalse(conflict.isAccepted());
+        assertEquals("IDEMPOTENCY_CONFLICT", conflict.reasonCode());
+        assertEquals(first.payment().getPaymentReference(), conflict.payment().getPaymentReference());
+        assertEquals(PaymentStatus.COMPLETED, conflict.payment().getStatus());
+        assertEquals(1, wallet.holdCalls);
+        assertEquals(1, biller.submitCalls);
+    }
+
+    @Test
+    void aNewKeyCreatesANewPayment() {
+        PaymentService service = serviceWith(p -> CheckResult.ok());
+
+        InitiatePaymentResult first = service.initiatePayment(commandWithKey("KEY-1", "350.00"));
+        InitiatePaymentResult second = service.initiatePayment(commandWithKey("KEY-2", "350.00"));
+
+        assertEquals("PAY-1001", first.payment().getPaymentReference());
+        assertEquals("PAY-1002", second.payment().getPaymentReference());
+        assertEquals(2, wallet.holdCalls);
+    }
+
+    @Test
+    void theIdempotencyKeyIsRequired() {
+        PaymentService service = serviceWith(p -> CheckResult.ok());
+
+        org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
+                () -> service.initiatePayment(commandWithKey(" ", "350.00")));
     }
 }

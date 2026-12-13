@@ -11,6 +11,7 @@ import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
 
 import java.math.BigDecimal;
+import java.util.Optional;
 import java.util.UUID;
 import java.util.function.Function;
 import java.util.function.Supplier;
@@ -41,23 +42,32 @@ public class PaymentService {
     }
 
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
+        if (command.idempotencyKey() == null || command.idempotencyKey().isBlank()) {
+            throw new IllegalArgumentException("Idempotency key is required");
+        }
+        String fingerprint = RequestFingerprint.of(command);
+
+        Optional<Payment> existing = repository.findByCustomerIdAndIdempotencyKey(
+                command.customerId(), command.idempotencyKey());
+        if (existing.isPresent()) {
+            return replay(existing.get(), fingerprint);
+        }
+
         BigDecimal fee = feePort.calculateFee(command.serviceId(), command.amount());
         Payment payment = new Payment(
-                referenceSupplier.get(), command.walletId(), command.amount(), fee);
+                referenceSupplier.get(), command.walletId(), command.customerId(),
+                command.amount(), fee);
+        payment.attachIdempotency(command.idempotencyKey(), fingerprint);
 
         CheckResult check = checksService.checkFraudRules(payment);
         if (!check.passed()) {
-            payment.moveTo(PaymentStatus.REJECTED);
-            repository.save(payment);
-            return InitiatePaymentResult.rejected(payment, check.reasonCode());
+            return reject(payment, check.reasonCode());
         }
 
         boolean held = walletPort.holdFunds(
                 payment.getWalletId(), payment.totalToHold(), payment.getPaymentReference());
         if (!held) {
-            payment.moveTo(PaymentStatus.REJECTED);
-            repository.save(payment);
-            return InitiatePaymentResult.rejected(payment, "INSUFFICIENT_FUNDS");
+            return reject(payment, "INSUFFICIENT_FUNDS");
         }
 
         payment.moveTo(PaymentStatus.FUNDS_HELD);
@@ -76,6 +86,7 @@ public class PaymentService {
         return result;
     }
 
+
     private InitiatePaymentResult applyOutcome(Payment payment, BillerOutcome outcome) {
         return switch (outcome.kind()) {
             case CONFIRMED -> complete(payment);
@@ -92,11 +103,26 @@ public class PaymentService {
 
     private InitiatePaymentResult failAndRefund(Payment payment, BillerOutcome outcome) {
         settlement.failAndRefund(payment);
+        payment.recordReason(outcome.reasonCode());
         return InitiatePaymentResult.rejected(payment, outcome.reasonCode());
     }
 
     private InitiatePaymentResult markUnknown(Payment payment) {
         settlement.markUnknown(payment);
         return InitiatePaymentResult.accepted(payment);
+    }
+
+    private InitiatePaymentResult replay(Payment existing, String fingerprint) {
+        if (!fingerprint.equals(existing.getRequestFingerprint())) {
+            return InitiatePaymentResult.rejected(existing, "IDEMPOTENCY_CONFLICT");
+        }
+        return new InitiatePaymentResult(existing, existing.getReasonCode());
+    }
+
+    private InitiatePaymentResult reject(Payment payment, String reasonCode) {
+        payment.moveTo(PaymentStatus.REJECTED);
+        payment.recordReason(reasonCode);
+        repository.save(payment);
+        return InitiatePaymentResult.rejected(payment, reasonCode);
     }
 }
