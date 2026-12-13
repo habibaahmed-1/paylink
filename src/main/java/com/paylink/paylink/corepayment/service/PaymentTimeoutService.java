@@ -15,11 +15,18 @@ public class PaymentTimeoutService {
     private final PaymentRepository repository;
     private final Clock clock;
     private final Duration timeout;
+    private final PaymentEventDispatcher events;
 
     public PaymentTimeoutService(PaymentRepository repository, Clock clock, Duration timeout) {
+        this(repository, clock, timeout, PaymentEventDispatcher.none());
+    }
+
+    public PaymentTimeoutService(PaymentRepository repository, Clock clock, Duration timeout,
+                                PaymentEventDispatcher events) {
         this.repository = repository;
         this.clock = clock;
         this.timeout = timeout;
+        this.events = events;
     }
 
     public int markStalePaymentsUnknown() {
@@ -30,6 +37,7 @@ public class PaymentTimeoutService {
             payment.moveTo(PaymentStatus.UNKNOWN, now);
             repository.save(payment);
         }
+        events.publishOutcomeOf(payment);
         return stale.size();
     }
 }

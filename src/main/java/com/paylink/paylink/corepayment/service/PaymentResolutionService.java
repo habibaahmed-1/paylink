@@ -13,10 +13,17 @@ public class PaymentResolutionService {
 
     private final PaymentRepository repository;
     private final PaymentSettlement settlement;
+    private final PaymentEventDispatcher events;
 
     public PaymentResolutionService(PaymentRepository repository, WalletPort walletPort) {
+        this(repository, walletPort, PaymentEventDispatcher.none());
+    }
+
+    public PaymentResolutionService(PaymentRepository repository, WalletPort walletPort,
+                                    PaymentEventDispatcher events) {
         this.repository = repository;
         this.settlement = new PaymentSettlement(walletPort);
+        this.events = events;
     }
 
     public ResolutionResult receiveConfirmedOutcome(String paymentReference, BillerOutcome outcome) {
@@ -35,11 +42,16 @@ public class PaymentResolutionService {
             case CONFIRMED -> {
                 settlement.complete(payment);
                 repository.save(payment);
+                events.publishOutcomeOf(payment);
                 yield ResolutionResult.APPLIED;
             }
             case REFUSED -> {
                 settlement.failAndRefund(payment);
+                if (outcome.reasonCode() != null) {
+                    payment.recordReason(outcome.reasonCode());
+                }
                 repository.save(payment);
+                events.publishOutcomeOf(payment);
                 yield ResolutionResult.APPLIED;
             }
             case PENDING, TIMEOUT, TRANSPORT_ERROR -> ResolutionResult.STILL_PENDING;

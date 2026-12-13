@@ -9,6 +9,7 @@ import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
 import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
+import com.paylink.paylink.corepayment.domain.ServiceDisabledException;
 
 import java.math.BigDecimal;
 import java.util.Optional;
@@ -25,13 +26,25 @@ public class PaymentService {
     private final Function<UUID, BillerAdapter> adapterForService;
     private final Supplier<String> referenceSupplier;
     private final PaymentSettlement settlement;
+    private final PaymentEventDispatcher events;
+
+    public PaymentService(FeePort feePort,
+        WalletPort walletPort,
+        PaymentRepository repository,
+        PaymentChecksService checksService,
+        Function<UUID, BillerAdapter> adapterForService,
+        Supplier<String> referenceSupplier) {
+        this(feePort, walletPort, repository, checksService, adapterForService,
+                referenceSupplier, PaymentEventDispatcher.none());
+    }
 
     public PaymentService(FeePort feePort,
             WalletPort walletPort,
             PaymentRepository repository,
             PaymentChecksService checksService,
             Function<UUID, BillerAdapter> adapterForService,
-            Supplier<String> referenceSupplier) {
+            Supplier<String> referenceSupplier,
+            PaymentEventDispatcher events) {
         this.feePort = feePort;
         this.walletPort = walletPort;
         this.repository = repository;
@@ -39,6 +52,7 @@ public class PaymentService {
         this.adapterForService = adapterForService;
         this.referenceSupplier = referenceSupplier;
         this.settlement = new PaymentSettlement(walletPort);
+        this.events = events;
     }
 
     public InitiatePaymentResult initiatePayment(InitiatePaymentCommand command) {
@@ -64,7 +78,12 @@ public class PaymentService {
             return reject(payment, check.reasonCode());
         }
 
-        BillerAdapter adapter = adapterForService.apply(command.serviceId());
+        BillerAdapter adapter;
+        try {
+            adapter = adapterForService.apply(command.serviceId());
+        } catch (ServiceDisabledException disabled) {
+            return reject(payment, "SERVICE_DISABLED");
+        }
         payment.assignBillerCode(adapter.billerCode());
 
         boolean held = walletPort.holdFunds(
@@ -90,6 +109,7 @@ public class PaymentService {
         if (outcome.kind() != BillerOutcome.Kind.PENDING) {
             repository.save(payment);
         }
+        events.publishOutcomeOf(payment);
         return result;
     }
 

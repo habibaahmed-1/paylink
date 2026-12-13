@@ -10,6 +10,7 @@ import com.paylink.paylink.corepayment.pattern.chain.SinglePaymentLimitCheck;
 import com.paylink.paylink.corepayment.pattern.chain.VelocityCheck;
 import com.paylink.paylink.corepayment.service.BillerRouter;
 import com.paylink.paylink.corepayment.service.PaymentChecksService;
+import com.paylink.paylink.corepayment.service.PaymentEventDispatcher;
 import com.paylink.paylink.corepayment.service.PaymentQueryService;
 import com.paylink.paylink.corepayment.service.PaymentResolutionService;
 import com.paylink.paylink.corepayment.service.PaymentService;
@@ -17,6 +18,7 @@ import com.paylink.paylink.corepayment.service.PaymentTimeoutService;
 import com.paylink.paylink.integration.ports.BillerAdapter;
 import com.paylink.paylink.shared.contracts.AccountAccessPort;
 import com.paylink.paylink.shared.contracts.FeePort;
+import com.paylink.paylink.shared.contracts.PaymentEventPublisher;
 import com.paylink.paylink.shared.contracts.SystemLimitsPort;
 import com.paylink.paylink.shared.contracts.WalletPort;
 import org.springframework.context.annotation.Bean;
@@ -54,18 +56,17 @@ public class CorePaymentConfig {
     }
 
     @Bean
-    public PaymentService paymentService(FeePort fees,
-                                         WalletPort wallets,
-                                         PaymentRepository repository,
-                                         PaymentChecksService checks,
-                                         BillerRouter router) {
+    public PaymentService paymentService(FeePort fees, WalletPort wallets, PaymentRepository repository,
+                                        PaymentChecksService checks, BillerRouter router,
+                                        PaymentEventDispatcher events) {
         return new PaymentService(fees, wallets, repository, checks, router,
-                () -> "PAY-" + UUID.randomUUID());
+                () -> "PAY-" + UUID.randomUUID(), events);
     }
 
     @Bean
-    public PaymentTimeoutService paymentTimeoutService(PaymentRepository repository) {
-        return new PaymentTimeoutService(repository, CLOCK, Duration.ofMinutes(5));
+    public PaymentTimeoutService paymentTimeoutService(PaymentRepository repository,
+                                                    PaymentEventDispatcher events) {
+        return new PaymentTimeoutService(repository, CLOCK, Duration.ofMinutes(5), events);
     }
 
     @Bean
@@ -75,7 +76,13 @@ public class CorePaymentConfig {
 
     @Bean
     public PaymentResolutionService paymentResolutionService(PaymentRepository repository,
-                                                            WalletPort wallets) {
-        return new PaymentResolutionService(repository, wallets);
+                                                            WalletPort wallets,
+                                                            PaymentEventDispatcher events) {
+        return new PaymentResolutionService(repository, wallets, events);
+    }
+    
+    @Bean
+    public PaymentEventDispatcher paymentEventDispatcher(PaymentEventPublisher publisher) {
+        return new PaymentEventDispatcher(publisher, CLOCK);
     }
 }
