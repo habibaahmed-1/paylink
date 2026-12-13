@@ -36,8 +36,8 @@ public class PaymentTimeoutService {
         for (Payment payment : stale) {
             payment.moveTo(PaymentStatus.UNKNOWN, now);
             repository.save(payment);
+            events.publishOutcomeOf(payment);
         }
-        events.publishOutcomeOf(payment);
         return stale.size();
     }
 }
