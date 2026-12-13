@@ -103,12 +103,11 @@ class PaymentServiceTest {
 
     @Test
     void realSingleLimitCheckRejectsAnAmountAboveTheMaximum() {
-        InitiatePaymentResult result =
-                serviceWith(new SinglePaymentLimitCheck(new FakeSystemLimitsPort()))
-                        .initiatePayment(command("10000.01"));
+        InitiatePaymentResult result = serviceWith(new SinglePaymentLimitCheck(new FakeSystemLimitsPort()))
+                .initiatePayment(command("10000.01"));
 
         assertEquals(PaymentStatus.REJECTED, result.payment().getStatus());
-        assertEquals("SINGLE_PAYMENT_LIMIT", result.reasonCode());
+        assertEquals("LIMIT_EXCEEDED", result.reasonCode());
         assertEquals(0, wallet.holdCalls);
     }
 
@@ -257,7 +256,7 @@ class PaymentServiceTest {
         InitiatePaymentResult conflict = service.initiatePayment(command("351.00"));
 
         assertFalse(conflict.isAccepted());
-        assertEquals("IDEMPOTENCY_CONFLICT", conflict.reasonCode());
+        assertEquals("DUPLICATE_CONFLICT", conflict.reasonCode());
         assertEquals(first.payment().getPaymentReference(), conflict.payment().getPaymentReference());
         assertEquals(PaymentStatus.COMPLETED, conflict.payment().getStatus());
         assertEquals(1, wallet.holdCalls);

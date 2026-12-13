@@ -27,11 +27,11 @@ public class PaymentService {
     private final PaymentSettlement settlement;
 
     public PaymentService(FeePort feePort,
-                          WalletPort walletPort,
-                          PaymentRepository repository,
-                          PaymentChecksService checksService,
-                          Function<UUID, BillerAdapter> adapterForService,
-                          Supplier<String> referenceSupplier) {
+            WalletPort walletPort,
+            PaymentRepository repository,
+            PaymentChecksService checksService,
+            Function<UUID, BillerAdapter> adapterForService,
+            Supplier<String> referenceSupplier) {
         this.feePort = feePort;
         this.walletPort = walletPort;
         this.repository = repository;
@@ -85,7 +85,8 @@ public class PaymentService {
 
         InitiatePaymentResult result = applyOutcome(payment, outcome);
 
-        // A callback may already have settled the payment while submission was in flight.
+        // A callback may already have settled the payment while submission was in
+        // flight.
         if (outcome.kind() != BillerOutcome.Kind.PENDING) {
             repository.save(payment);
         }
@@ -119,7 +120,7 @@ public class PaymentService {
 
     private InitiatePaymentResult replay(Payment existing, String fingerprint) {
         if (!fingerprint.equals(existing.getRequestFingerprint())) {
-            return InitiatePaymentResult.rejected(existing, "IDEMPOTENCY_CONFLICT");
+            return InitiatePaymentResult.rejected(existing, "DUPLICATE_CONFLICT");
         }
         return new InitiatePaymentResult(existing, existing.getReasonCode());
     }

@@ -20,7 +20,7 @@ public class DailyLimitCheck implements PaymentCheck {
     private final ZoneId zone;
 
     public DailyLimitCheck(SystemLimitsPort limits, AccountAccessPort access,
-                           PaymentVolumeReader volume, Clock clock, ZoneId zone) {
+            PaymentVolumeReader volume, Clock clock, ZoneId zone) {
         this.limits = limits;
         this.access = access;
         this.volume = volume;
@@ -33,8 +33,7 @@ public class DailyLimitCheck implements PaymentCheck {
         Long walletId = payment.getWalletId();
         boolean verified;
         try {
-            verified = access.getVerificationLevel(payment.getCustomerId())
-                    == VerificationLevel.VERIFIED;
+            verified = access.getVerificationLevel(payment.getCustomerId()) == VerificationLevel.VERIFIED;
         } catch (IllegalArgumentException customerNotFound) {
             return CheckResult.rejected("CUSTOMER_NOT_FOUND");
         }
@@ -47,7 +46,7 @@ public class DailyLimitCheck implements PaymentCheck {
         BigDecimal usedToday = volume.totalCountedAmountSince(walletId, startOfDay);
 
         if (usedToday.add(payment.getAmount()).compareTo(limit) > 0) {
-            return CheckResult.rejected("DAILY_LIMIT_EXCEEDED");
+            return CheckResult.rejected("LIMIT_EXCEEDED");
         }
         return CheckResult.ok();
     }
