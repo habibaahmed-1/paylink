@@ -87,6 +87,7 @@ public class PaymentService {
 
         BillerAdapter adapter = adapterForService.apply(command.serviceId());
         String billerCode = adapter.billerCode();
+        payment.assignBillerCode(billerCode);
 
         InitiatePaymentResult prepared = transactions.execute(
                 transaction -> prepareForSubmission(payment, command));
