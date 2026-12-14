@@ -1,13 +1,18 @@
 package com.paylink.paylink.shared.events;
 
-import java.util.Locale;
+import java.math.BigDecimal;
+import java.time.Instant;
 
-public interface PaymentEvent extends PaymentOutcomeNotification {
+public sealed interface PaymentEvent
+        permits PaymentCompleted, PaymentFailed, PaymentUnknown {
 
     String eventId();
 
-    default String routingKey() {
-        return "payment." +
-                status().name().toLowerCase(Locale.ROOT);
-    }
+    String paymentReference();
+
+    String status();
+
+    BigDecimal amount();
+
+    Instant occurredAt();
 }

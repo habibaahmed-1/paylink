@@ -9,6 +9,7 @@ import org.springframework.amqp.core.MessageDeliveryMode;
 import org.springframework.amqp.rabbit.core.RabbitTemplate;
 
 import com.paylink.paylink.shared.events.PaymentEvent;
+import com.paylink.paylink.shared.events.PaymentOutcomeNotification;
 import com.paylink.paylink.shared.events.RabbitPaymentEvent;
 
 import tools.jackson.databind.json.JsonMapper;
@@ -32,18 +33,22 @@ public class RabbitMqEventBus implements EventBus {
 
         Objects.requireNonNull(event);
 
-        if (!(event instanceof PaymentEvent paymentEvent)) {
+        RabbitPaymentEvent payload;
+
+        if (event instanceof PaymentEvent paymentEvent) {
+
+            payload = RabbitPaymentEvent.from(paymentEvent);
+
+        } else if (event instanceof PaymentOutcomeNotification outcome) {
+
+            payload = RabbitPaymentEvent.from(outcome);
+
+        } else {
+
             throw new IllegalArgumentException(
                     "Unsupported event type"
             );
         }
-
-        RabbitPaymentEvent payload = new RabbitPaymentEvent(
-                paymentEvent.eventId(),
-                paymentEvent.paymentReference(),
-                paymentEvent.status(),
-                paymentEvent.failureReason()
-        );
 
         byte[] body = jsonMapper.writeValueAsBytes(payload);
 
@@ -79,7 +84,7 @@ public class RabbitMqEventBus implements EventBus {
         );
     }
 
-    public void dispatchReceivedEvent(PaymentEvent event) {
+    public void dispatchReceivedEvent(RabbitPaymentEvent event) {
         localEventBus.publish(event);
     }
 }

@@ -1,6 +1,7 @@
 package com.paylink.paylink.corepayment.service;
 
 import com.paylink.paylink.corepayment.domain.BillerCodeLookup;
+import com.paylink.paylink.corepayment.domain.ServiceDisabledException;
 import com.paylink.paylink.integration.ports.BillerAdapter;
 
 import java.util.HashMap;
@@ -24,7 +25,7 @@ public class BillerRouter implements Function<UUID, BillerAdapter> {
     @Override
     public BillerAdapter apply(UUID serviceId) {
         String code = lookup.activeBillerCodeFor(serviceId)
-                .orElseThrow(() -> new IllegalArgumentException("Unknown or inactive service"));
+                .orElseThrow(() -> new ServiceDisabledException("Unknown or inactive service"));
         BillerAdapter adapter = adaptersByCode.get(code);
         if (adapter == null) {
             throw new IllegalStateException("No adapter registered for biller " + code);

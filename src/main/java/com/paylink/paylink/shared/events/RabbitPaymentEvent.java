@@ -1,5 +1,6 @@
 package com.paylink.paylink.shared.events;
 
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -10,7 +11,7 @@ public record RabbitPaymentEvent(
         String paymentReference,
         PaymentStatus status,
         String failureReason
-) implements PaymentEvent {
+) implements PaymentOutcomeNotification {
 
     public RabbitPaymentEvent {
         Objects.requireNonNull(eventId);
@@ -18,16 +19,37 @@ public record RabbitPaymentEvent(
         Objects.requireNonNull(status);
     }
 
+    public String routingKey() {
+        return "payment." +
+                status.name().toLowerCase(Locale.ROOT);
+    }
+
     public static RabbitPaymentEvent from(
             PaymentOutcomeNotification event
     ) {
         Objects.requireNonNull(event);
+
+        if (event instanceof RabbitPaymentEvent rabbitEvent) {
+            return rabbitEvent;
+        }
 
         return new RabbitPaymentEvent(
                 UUID.randomUUID().toString(),
                 event.paymentReference(),
                 event.status(),
                 event.failureReason()
+        );
+    }
+
+    public static RabbitPaymentEvent from(PaymentEvent event) {
+
+        Objects.requireNonNull(event);
+
+        return new RabbitPaymentEvent(
+                event.eventId(),
+                event.paymentReference(),
+                PaymentStatus.valueOf(event.status()),
+                null
         );
     }
 }

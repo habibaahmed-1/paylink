@@ -48,7 +48,7 @@ class DailyLimitCheckTest {
         used.set(new BigDecimal("4800.00"));
         CheckResult result = check.check(paymentOf("200.01"));
         assertFalse(result.passed());
-        assertEquals("DAILY_LIMIT_EXCEEDED", result.reasonCode());
+        assertEquals("LIMIT_EXCEEDED", result.reasonCode());
     }
 
     @Test

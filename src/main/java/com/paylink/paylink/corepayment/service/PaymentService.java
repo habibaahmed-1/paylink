@@ -10,6 +10,7 @@ import com.paylink.paylink.integration.ports.BillerPayment;
 import com.paylink.paylink.integration.repository.PaymentRecheckScheduleRepository;
 import com.paylink.paylink.shared.contracts.FeePort;
 import com.paylink.paylink.shared.contracts.WalletPort;
+import com.paylink.paylink.corepayment.domain.ServiceDisabledException;
 import org.springframework.transaction.support.TransactionOperations;
 
 import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
@@ -84,8 +85,13 @@ public class PaymentService {
         if (!check.passed()) {
             return reject(payment, check.reasonCode());
         }
-
-        BillerAdapter adapter = adapterForService.apply(command.serviceId());
+  
+        BillerAdapter adapter;
+        try {
+            adapter = adapterForService.apply(command.serviceId());
+        } catch (ServiceDisabledException disabled) {
+            return reject(payment, "SERVICE_DISABLED");
+        }
         String billerCode = adapter.billerCode();
         payment.assignBillerCode(billerCode);
 
@@ -161,7 +167,7 @@ public class PaymentService {
 
     private InitiatePaymentResult replay(Payment existing, String fingerprint) {
         if (!fingerprint.equals(existing.getRequestFingerprint())) {
-            return InitiatePaymentResult.rejected(existing, "IDEMPOTENCY_CONFLICT");
+            return InitiatePaymentResult.rejected(existing, "DUPLICATE_CONFLICT");
         }
         return new InitiatePaymentResult(existing, existing.getReasonCode());
     }
