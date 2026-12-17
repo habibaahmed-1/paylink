@@ -1,0 +1,428 @@
+openapi: 3.0.3
+info:
+  title: PayLink Account, Wallet and Support API
+  version: 0.1.0
+  description: Current module contract draft; demo funding only. Session cookies and
+    CSRF header required for writes. Verify against final controller sources before
+    publication.
+paths:
+  /api/accounts/csrf:
+    get:
+      summary: Obtain session CSRF token
+      description: ''
+      security: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  csrfToken: &id001
+                    type: string
+  /api/accounts/register:
+    post:
+      summary: Register customer
+      description: Obtain CSRF token first; obtain a new token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '201':
+          description: Success
+          content:
+            application/json:
+              schema: &id003
+                type: object
+                properties:
+                  id: &id002
+                    type: integer
+                    format: int64
+                  fullName: *id001
+                  email: *id001
+                  verificationLevel:
+                    type: string
+                    enum:
+                    - BASIC
+                    - VERIFIED
+                  walletId: *id002
+        '400':
+          description: Invalid request
+        '403':
+          description: Forbidden or invalid CSRF token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - fullName
+              - email
+              - password
+              properties:
+                fullName: *id001
+                email: *id001
+                password:
+                  type: string
+                  format: password
+  /api/accounts/login:
+    post:
+      summary: Authenticate customer
+      description: Obtain CSRF token first; obtain a new token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id003
+        '401':
+          description: Authentication required or invalid credentials
+        '403':
+          description: Forbidden or invalid CSRF token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - email
+              - password
+              properties:
+                email: *id001
+                password:
+                  type: string
+                  format: password
+  /api/accounts/me:
+    get:
+      summary: Read own account
+      description: ''
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id003
+        '401':
+          description: Authentication required or invalid credentials
+  /api/accounts/logout:
+    post:
+      summary: Invalidate session
+      description: Obtain CSRF token first; obtain a new token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Forbidden or invalid CSRF token
+  /api/wallet/balance:
+    get:
+      summary: Read own wallet balance
+      description: ''
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id005
+                type: object
+                properties:
+                  availableBalance: &id004
+                    type: number
+                    description: EGP decimal amount
+                  heldBalance: *id004
+        '401':
+          description: Authentication required or invalid credentials
+        '404':
+          description: Not found
+  /api/wallet/history:
+    get:
+      summary: Read own ledger history
+      description: ''
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  type: object
+                  properties:
+                    walletId: *id002
+                    availableDelta: *id004
+                    heldDelta: *id004
+                    operationType: *id001
+                    reference: *id001
+        '401':
+          description: Authentication required or invalid credentials
+        '404':
+          description: Not found
+  /api/wallet/topup:
+    post:
+      summary: Demo wallet credit (disabled by default)
+      description: Obtain CSRF token first; obtain a new token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id005
+        '400':
+          description: Invalid request
+        '401':
+          description: Authentication required or invalid credentials
+        '403':
+          description: Forbidden or invalid CSRF token
+        '404':
+          description: Not found
+        '409':
+          description: Conflict
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - amount
+              - requestId
+              properties:
+                amount: *id004
+                requestId:
+                  type: string
+                  maxLength: 80
+  /api/support/login:
+    post:
+      summary: Authenticate configured staff account
+      description: Obtain CSRF token first; obtain a new token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  username: *id001
+                  role: *id001
+        '401':
+          description: Authentication required or invalid credentials
+        '403':
+          description: Forbidden or invalid CSRF token
+        '503':
+          description: Staff authentication not configured
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - username
+              - password
+              properties:
+                username: *id001
+                password:
+                  type: string
+                  format: password
+  /api/support/logout:
+    post:
+      summary: Invalidate staff session
+      description: Support session required. Obtain CSRF token first; obtain a new
+        token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '204':
+          description: Success
+        '403':
+          description: Forbidden or invalid CSRF token
+  /api/support/payments/{reference}:
+    get:
+      summary: Search payment
+      description: 'Support session required. '
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: &id006
+                type: object
+                description: Payment summary; complete transition history not established.
+                properties:
+                  paymentReference: *id001
+                  customerId: *id002
+                  walletId: *id002
+                  billerCode: *id001
+                  amount: *id004
+                  fee: *id004
+                  status: *id001
+                  reasonCode: *id001
+                  createdAt:
+                    type: string
+                    format: date-time
+                  statusChangedAt:
+                    type: string
+                    format: date-time
+        '403':
+          description: Forbidden or invalid CSRF token
+        '404':
+          description: Not found
+      parameters:
+      - name: reference
+        in: path
+        required: true
+        schema: *id001
+  /api/support/accounts/{id}/payments:
+    get:
+      summary: List account payments
+      description: 'Support session required. '
+      security:
+      - sessionCookie: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema:
+                type: array
+                items: *id006
+        '403':
+          description: Forbidden or invalid CSRF token
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /api/support/accounts/{id}/block:
+    post:
+      summary: Block account
+      description: Support session required. Obtain CSRF token first; obtain a new
+        token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+        '403':
+          description: Forbidden or invalid CSRF token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  maxLength: 255
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /api/support/accounts/{id}/unblock:
+    post:
+      summary: Unblock account
+      description: Support session required. Obtain CSRF token first; obtain a new
+        token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '204':
+          description: Success
+        '400':
+          description: Invalid request
+        '403':
+          description: Forbidden or invalid CSRF token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  maxLength: 255
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+  /api/support/accounts/{id}/verify:
+    post:
+      summary: Verify account
+      description: Support session required. Obtain CSRF token first; obtain a new
+        token after login.
+      security:
+      - sessionCookie: []
+        csrfToken: []
+      responses:
+        '200':
+          description: Success
+          content:
+            application/json:
+              schema: *id003
+        '400':
+          description: Invalid request
+        '403':
+          description: Forbidden or invalid CSRF token
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+              - reason
+              properties:
+                reason:
+                  type: string
+                  maxLength: 255
+      parameters:
+      - name: id
+        in: path
+        required: true
+        schema: *id002
+components:
+  securitySchemes:
+    sessionCookie:
+      type: apiKey
+      in: cookie
+      name: JSESSIONID
+    csrfToken:
+      type: apiKey
+      in: header
+      name: X-CSRF-Token
