@@ -1,30 +1,40 @@
+
 package com.paylink.paylink.accountwallet;
 
-import com.paylink.paylink.accountwallet.api.AccountController;
-import com.paylink.paylink.accountwallet.api.WalletController;
-import com.paylink.paylink.accountwallet.api.SupportController;
-import com.paylink.paylink.accountwallet.api.StaffAuthentication;
-import com.paylink.paylink.accountwallet.domain.Customer;
-import com.paylink.paylink.accountwallet.service.AccountService;
-import com.paylink.paylink.accountwallet.service.WalletHistoryService;
-import com.paylink.paylink.accountwallet.service.SupportService;
-import com.paylink.paylink.shared.contracts.WalletPort;
-import com.paylink.paylink.shared.contracts.VerificationLevel;
-import com.paylink.paylink.shared.audit.PaymentAuditService;
+import java.math.BigDecimal;
+import java.util.List;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-
+import static org.mockito.ArgumentMatchers.anyLong;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.never;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.when;
 import org.springframework.mock.web.MockHttpSession;
-import org.springframework.test.web.servlet.MockMvc;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.test.util.ReflectionTestUtils;
+import org.springframework.test.web.servlet.MockMvc;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
-import java.util.List;
-
-import static org.mockito.Mockito.*;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.*;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.*;
+import com.paylink.paylink.accountwallet.api.AccountController;
+import com.paylink.paylink.accountwallet.api.StaffAuthentication;
+import com.paylink.paylink.accountwallet.api.SupportController;
+import com.paylink.paylink.accountwallet.api.WalletController;
+import com.paylink.paylink.accountwallet.domain.Customer;
+import com.paylink.paylink.accountwallet.domain.WalletBalance;
+import com.paylink.paylink.accountwallet.service.AccountService;
+import com.paylink.paylink.accountwallet.service.SupportService;
+import com.paylink.paylink.accountwallet.service.WalletHistoryService;
+import com.paylink.paylink.shared.audit.PaymentAuditService;
+import com.paylink.paylink.shared.contracts.VerificationLevel;
+import com.paylink.paylink.shared.contracts.WalletPort;
 
 class AccountWalletApiTest {
 
@@ -61,13 +71,22 @@ class AccountWalletApiTest {
         StaffAuthentication staffAuthentication =
                 new StaffAuthentication("staff", hash);
 
-        mvc = MockMvcBuilders.standaloneSetup(
-                new AccountController(accountService),
+        WalletController walletController =
                 new WalletController(
                         walletService,
                         accountService,
                         historyService
-                ),
+                );
+
+        ReflectionTestUtils.setField(
+                walletController,
+                "demoTopUpEnabled",
+                true
+        );
+
+        mvc = MockMvcBuilders.standaloneSetup(
+                new AccountController(accountService),
+                walletController,
                 new SupportController(
                         supportService,
                         accountService,
@@ -76,6 +95,8 @@ class AccountWalletApiTest {
                 )
         ).build();
     }
+
+    // ================= ACCOUNT TESTS =================
 
     @Test
     void shouldRegisterCustomer() throws Exception {
@@ -153,6 +174,8 @@ class AccountWalletApiTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    // ================= WALLET TESTS =================
+
     @Test
     void shouldRejectUnauthenticatedWalletAccess()
             throws Exception {
@@ -186,6 +209,8 @@ class AccountWalletApiTest {
         verify(historyService).getHistory(10L);
         verify(historyService, never()).getHistory(999L);
     }
+
+    // ================= SUPPORT TESTS =================
 
     @Test
     void shouldRejectCustomerAccessToSupport()
@@ -289,5 +314,165 @@ class AccountWalletApiTest {
                 .andExpect(status().isBadRequest());
 
         verifyNoInteractions(supportService);
+    }
+
+    // ================= TOP-UP TESTS =================
+
+    @Test
+    void shouldTopUpOwnedWallet() throws Exception {
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute("customerId", 1L);
+
+        when(accountService.getAccount(1L))
+                .thenReturn(customer);
+
+        when(walletService.creditWallet(
+                10L,
+                new BigDecimal("500.00"),
+                "TOPUP:10:REQ-001"
+        )).thenReturn(true);
+
+        when(walletService.getBalance(10L))
+                .thenReturn(new WalletBalance(
+                        new BigDecimal("500.00"),
+                        new BigDecimal("0.00")
+                ));
+
+        mvc.perform(post("/api/wallet/topup")
+                .session(session)
+                .contentType("application/json")
+                .content("""
+                    {
+                        "amount": 500.00,
+                        "requestId": "REQ-001"
+                    }
+                    """))
+                .andExpect(status().isOk())
+                .andExpect(
+                    jsonPath("$.availableBalance").value(500)
+                );
+
+        verify(walletService).creditWallet(
+                10L,
+                new BigDecimal("500.00"),
+                "TOPUP:10:REQ-001"
+        );
+    }
+
+    @Test
+    void shouldRejectUnauthenticatedTopUp()
+            throws Exception {
+
+        mvc.perform(post("/api/wallet/topup")
+                .contentType("application/json")
+                .content("""
+                    {
+                        "amount": 500,
+                        "requestId": "REQ-001"
+                    }
+                    """))
+                .andExpect(status().isUnauthorized());
+
+        verifyNoInteractions(walletService);
+    }
+
+    @Test
+    void shouldRejectInvalidTopUpAmount()
+            throws Exception {
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute("customerId", 1L);
+
+        when(accountService.getAccount(1L))
+                .thenReturn(customer);
+
+        mvc.perform(post("/api/wallet/topup")
+                .session(session)
+                .contentType("application/json")
+                .content("""
+                    {
+                        "amount": -100,
+                        "requestId": "REQ-002"
+                    }
+                    """))
+                .andExpect(status().isBadRequest());
+
+        verifyNoInteractions(walletService);
+    }
+
+    @Test
+    void shouldRejectConflictingTopUp()
+            throws Exception {
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute("customerId", 1L);
+
+        when(accountService.getAccount(1L))
+                .thenReturn(customer);
+
+        when(walletService.creditWallet(
+                10L,
+                new BigDecimal("500.00"),
+                "TOPUP:10:REQ-003"
+        )).thenReturn(false);
+
+        mvc.perform(post("/api/wallet/topup")
+                .session(session)
+                .contentType("application/json")
+                .content("""
+                    {
+                        "amount": 500,
+                        "requestId": "REQ-003"
+                    }
+                    """))
+                .andExpect(status().isConflict());
+
+        verify(walletService, never()).getBalance(anyLong());
+    }
+
+    @Test
+    void shouldRejectTopUpWhenDemoIsDisabled()
+            throws Exception {
+
+        WalletController disabledController =
+                new WalletController(
+                        walletService,
+                        accountService,
+                        historyService
+                );
+
+        ReflectionTestUtils.setField(
+                disabledController,
+                "demoTopUpEnabled",
+                false
+        );
+
+        MockMvc disabledMvc = MockMvcBuilders
+                .standaloneSetup(disabledController)
+                .build();
+
+        MockHttpSession session = new MockHttpSession();
+
+        session.setAttribute("customerId", 1L);
+
+        when(accountService.getAccount(1L))
+                .thenReturn(customer);
+
+        disabledMvc.perform(post("/api/wallet/topup")
+                .session(session)
+                .contentType("application/json")
+                .content("""
+                    {
+                        "amount": 500,
+                        "requestId": "REQ-004"
+                    }
+                    """))
+                .andExpect(status().isForbidden());
+
+        verifyNoInteractions(walletService);
     }
 }
