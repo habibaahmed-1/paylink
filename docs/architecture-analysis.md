@@ -1,0 +1,15 @@
+# PayLink — Architecture quality analysis
+
+## Performance
+The modular monolith avoids network round trips for wallet and account checks. Indexed ledger references and wallet-row locking support consistency, but summing ledger entries on each balance read becomes more expensive as history grows; hot wallets serialize writes. External biller latency and database contention may dominate throughput. Measure 100 payment requests/s for 60 seconds against mock billers, recording achieved throughput, latency percentiles, error rates and balance invariants. This target has not been demonstrated by the available test evidence.
+
+## Availability and resilience
+Adapters isolate biller-specific protocols. Unknown payments retain held funds until an authoritative outcome arrives; retry and reconciliation rules prevent automatic refunds merely because of a timeout. Asynchronous outcome delivery separates follow-up work from payment commits. A single application/database deployment is still a shared failure domain. Broker publication after commit has a potential loss window without an outbox. Verify outage isolation by failing one mock biller while submitting payments to healthy billers; verify broker recovery and idempotent consumers. No uptime or fault-injection measurement is claimed.
+
+## Modifiability
+Feature packages and shared ports separate account/wallet, payment orchestration, catalog and integration. Adapter contracts localize external protocol changes; Observer-style event subscriptions decouple outcome producers and consumers. Contract changes still require coordination: the merge of the team's sealed PaymentEvent with the RabbitMQ envelope required an adapter. Verify the new-biller criterion by inspecting the diff for integration/configuration-only changes.
+
+## Evidence and outstanding acceptance gaps
+Clean Maven test run on 2026-12-17: 352 tests, 350 passed, 0 failures, 0 errors, 2 skipped. Project-wide JaCoCo line coverage 81.12%, instruction 80.08%, branch 64.41%. These figures do not establish the required domain-only CI line coverage. The latest RabbitMQ integration test was skipped; PostgreSQL concurrency and migrations require verification.
+
+FR-4: current feature-flagged demo wallet credit is not full simulated card/agent cash funding with explicit confirmation and declined outcomes. Identical replay prevents another credit but the endpoint returns current balance, not a persisted original outcome. FR-5: append-only API and locking are implemented; database-level immutability and concurrent PostgreSQL evidence remain open. FR-20: payment search and account payment history are implemented; full chronological state/retry history and support read-access auditing need verification or implementation. FR-21: manual block/unblock implemented; explicit reporting of no active manual block needs verification. FR-25: wallet movement and staff-action audit implemented; full initiator/reason traceability across all flows needs verification. CSRF protection is scoped to account/wallet/support APIs, not a system-wide security guarantee.
