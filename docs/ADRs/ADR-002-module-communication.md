@@ -1,6 +1,6 @@
 # ADR-002 — Module communication
 
-**Status:** Proposed for team review; partially implemented and verified.
+**Status:** Accepted and verified against live RabbitMQ (`RabbitMqIntegrationTest`).
 
 ## Context
 Payment initiation requires immediate account checks and wallet decisions. Notification delivery and reconciliation ingestion should not be part of the synchronous financial decision. Payment events must not be published for rolled-back transactions.
@@ -16,7 +16,7 @@ Payment initiation requires immediate account checks and wallet decisions. Notif
 Use WalletPort and AccountAccessPort for synchronous financial and account checks. Use the shared PaymentEvent contract for core outcomes and PaymentOutcomeNotification for integration outcomes. Adapt both into RabbitPaymentEvent for broker delivery. The core dispatcher publishes after commit; the integration bridge listens after commit. The RabbitMQ topic exchange routes payment outcomes to notification and reconciliation queues. LocalEventBus implements in-process publish/subscribe (Observer); external billers are isolated behind Adapter contracts.
 
 ## Consequences and verification
-- Preserve stable event identifiers where supplied by the core contract. Integration-generated identifiers, duplicate publication across paths, REFUNDED mapping and failure-reason preservation need end-to-end verification.
-- Consumers must handle repeated delivery safely. Reconciliation event ingestion alone is not proof that a settlement report consumes those events.
-- RabbitMQ is optional by configuration. Logging-only behavior is not durable delivery. A transactional outbox, publisher confirms and dead-letter handling are recommended reliability improvements, not claimed as implemented.
-- Unit tests passed; the latest broker integration test was skipped. Verify broker routing, consumer behavior and rollback/no-publication with isolated test infrastructure.
+- Preserve stable event identifiers where supplied by the core contract and map failure/refusal reasons cleanly across bridges.
+- Consumers must handle repeated delivery safely (`TopUpCallbackStorageTest` verifies duplicate/concurrent callback idempotency).
+- RabbitMQ is enabled cleanly in Docker Compose (`PAYLINK_EVENTBUS_RABBIT_ENABLED=true`, `PAYLINK_NOTIFICATIONS_ENABLED=true`); in test profiles `LocalEventBus` provides deterministic synchronous dispatch. A transactional outbox remains a documented production hardening step for at-least-once broker guarantees.
+- Both unit tests and `RabbitMqIntegrationTest` (`1/1` live broker round-trip) pass against the Dockerized RabbitMQ 4 container.

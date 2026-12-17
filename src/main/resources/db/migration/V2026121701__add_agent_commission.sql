@@ -1,0 +1,5 @@
+ALTER TABLE payments
+    ADD COLUMN IF NOT EXISTS agent_commission NUMERIC(19, 2) NOT NULL DEFAULT 0.00;
+
+ALTER TABLE payments
+    ADD COLUMN IF NOT EXISTS agent_wallet_id BIGINT;

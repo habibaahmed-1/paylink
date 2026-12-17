@@ -16,11 +16,19 @@ public class VelocityCheck implements PaymentCheck {
     private final PaymentActivityReader activity;
     private final Clock clock;
     private final Map<Long, Instant> blockedUntilByWallet = new ConcurrentHashMap<>();
+    private final Map<Long, Instant> clearedAtByWallet = new ConcurrentHashMap<>();
 
     public VelocityCheck(SystemLimitsPort limits, PaymentActivityReader activity, Clock clock) {
         this.limits = limits;
         this.activity = activity;
         this.clock = clock;
+    }
+
+    public void clearBlock(Long walletId) {
+        if (walletId != null) {
+            blockedUntilByWallet.remove(walletId);
+            clearedAtByWallet.put(walletId, clock.instant());
+        }
     }
 
     @Override
@@ -34,6 +42,11 @@ public class VelocityCheck implements PaymentCheck {
         }
 
         Instant windowStart = now.minusSeconds(limits.getVelocityWindowSeconds());
+        Instant clearedAt = clearedAtByWallet.get(walletId);
+        if (clearedAt != null && clearedAt.isAfter(windowStart)) {
+            windowStart = clearedAt;
+        }
+
         int recentPayments = activity.countPaymentsSince(walletId, windowStart);
         if (recentPayments >= limits.getVelocityMaxPayments()) {
             blockedUntilByWallet.put(walletId,

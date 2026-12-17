@@ -47,7 +47,7 @@ public class ElectroCoAdapter implements BillerAdapter {
 
     @Autowired
     public ElectroCoAdapter(
-            @Value("${ELECTROCO_BASE_URL:http://localhost:8081}") String baseUrl,
+            @Value("${paylink.billers.electroco.base-url:${ELECTROCO_BASE_URL:http://localhost:8081}}") String baseUrl,
             @Value("${ELECTROCO_SIGNING_SECRET:local-electroco-development-secret}")
             String signingSecret,
             JsonMapper objectMapper
