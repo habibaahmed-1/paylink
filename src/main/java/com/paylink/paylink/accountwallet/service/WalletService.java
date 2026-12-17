@@ -161,7 +161,7 @@ public class WalletService implements WalletPort {
         return true;
     }
 
-   @Override
+    @Override
     @Transactional
     public boolean releaseHeldFunds(String paymentReference) {
 

@@ -20,7 +20,6 @@ import com.paylink.paylink.integration.repository.JdbcPaymentNotificationRecipie
 import com.paylink.paylink.integration.repository.PaymentRecheckScheduleRepository;
 import com.paylink.paylink.integration.service.PaymentNotificationRegistration;
 import org.junit.jupiter.api.BeforeEach;
-import org.junit.jupiter.api.Disabled;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.MediaType;
@@ -206,7 +205,6 @@ class PaymentEndToEndTest {
     }
 
     @Test
-    @Disabled("Enable when WalletService.releaseHeldFunds is implemented")
     void aRefusalReleasesTheHoldAndRefunds() throws Exception {
         biller.nextOutcome = new BillerOutcome(BillerOutcome.Kind.REFUSED, null,
                 "OVERPAYMENT", "Payment amount exceeds the bill amount.");
