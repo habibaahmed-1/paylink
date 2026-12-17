@@ -1,6 +1,13 @@
 package com.paylink.paylink.shared.audit;
 
+import java.math.BigDecimal;
+import java.time.OffsetDateTime;
+import java.util.List;
+
 import org.junit.jupiter.api.AfterEach;
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
+import static org.junit.jupiter.api.Assertions.assertThrows;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.context.annotation.AnnotationConfigApplicationContext;
@@ -15,12 +22,6 @@ import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.annotation.EnableTransactionManagement;
 import org.springframework.transaction.support.TransactionTemplate;
-
-import java.math.BigDecimal;
-import java.time.OffsetDateTime;
-import java.util.List;
-
-import static org.junit.jupiter.api.Assertions.*;
 
 class PaymentAuditServiceTest {
 
@@ -41,6 +42,7 @@ class PaymentAuditServiceTest {
                     .generateUniqueName(true)
                     .setType(EmbeddedDatabaseType.H2)
                     .addScript("classpath:db/migration/V2026121202__payment_audit.sql")
+                    .addScript("classpath:db/migration/V2026121403__unique_money_movement_audit.sql")
                     .build();
         }
 
@@ -216,4 +218,61 @@ class PaymentAuditServiceTest {
             String reason,
             OffsetDateTime occurredAt
     ) {}
+
+    @Test
+    void shouldNotDuplicateTheSameMoneyMovement() {
+
+        tx.executeWithoutResult(status -> {
+
+            audit.recordMoneyMovement(
+                    "RELEASE",
+                    "WALLET_SYSTEM",
+                    12L,
+                    REF,
+                    new BigDecimal("352.50"),
+                    "Wallet ledger RELEASE"
+            );
+
+            audit.recordMoneyMovement(
+                    "RELEASE",
+                    "SYSTEM",
+                    12L,
+                    REF,
+                    new BigDecimal("352.50"),
+                    "Biller refused payment"
+            );
+        });
+
+        assertEquals(1, rowCount());
+    }
+
+    @Test
+    void shouldRejectConflictingMovementAmount() {
+
+        tx.executeWithoutResult(status ->
+                audit.recordMoneyMovement(
+                        "HOLD",
+                        "SYSTEM",
+                        12L,
+                        REF,
+                        new BigDecimal("100.00"),
+                        "Reserve funds"
+                )
+        );
+
+        assertThrows(IllegalArgumentException.class, () ->
+                tx.executeWithoutResult(status ->
+                        audit.recordMoneyMovement(
+                                "HOLD",
+                                "SYSTEM",
+                                12L,
+                                REF,
+                                new BigDecimal("200.00"),
+                                "Conflicting amount"
+                        )
+                )
+        );
+
+        assertEquals(1, rowCount());
+    }
 }
