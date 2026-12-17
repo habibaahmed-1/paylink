@@ -2,6 +2,8 @@ package com.paylink.paylink.accountwallet.service;
 
 import java.util.List;
 
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -9,6 +11,7 @@ import com.paylink.paylink.corepayment.domain.Payment;
 import com.paylink.paylink.corepayment.domain.PaymentRepository;
 import com.paylink.paylink.corepayment.service.PaymentQueryService;
 import com.paylink.paylink.shared.audit.PaymentAuditService;
+import com.paylink.paylink.shared.events.AccountUnblockedEvent;
 
 @Service
 public class SupportService {
@@ -16,16 +19,28 @@ public class SupportService {
     private final AccountService accountService;
     private final PaymentQueryService paymentQueryService;
     private final PaymentAuditService auditService;
+    private final ApplicationEventPublisher eventPublisher;
 
     public SupportService(
             AccountService accountService,
             PaymentRepository paymentRepository,
             PaymentAuditService auditService
     ) {
+        this(accountService, paymentRepository, auditService, null);
+    }
+
+    @Autowired
+    public SupportService(
+            AccountService accountService,
+            PaymentRepository paymentRepository,
+            PaymentAuditService auditService,
+            ApplicationEventPublisher eventPublisher
+    ) {
         this.accountService = accountService;
         this.paymentQueryService =
                 new PaymentQueryService(paymentRepository);
         this.auditService = auditService;
+        this.eventPublisher = eventPublisher;
     }
 
     @Transactional(readOnly = true)
@@ -85,6 +100,12 @@ public class SupportService {
     ) {
 
         accountService.liftManualBlock(customerId);
+
+        if (eventPublisher != null) {
+            var customer = accountService.getAccount(customerId);
+            Long walletId = customer != null ? customer.walletId() : null;
+            eventPublisher.publishEvent(new AccountUnblockedEvent(customerId, walletId));
+        }
 
         auditService.recordStaffAction(
                 "UNBLOCK_ACCOUNT",

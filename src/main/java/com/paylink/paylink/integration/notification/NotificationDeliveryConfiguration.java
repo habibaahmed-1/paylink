@@ -1,7 +1,10 @@
 package com.paylink.paylink.integration.notification;
 
 import com.paylink.paylink.integration.service.PaymentNotificationService;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
@@ -17,6 +20,26 @@ import java.time.Duration;
 @EnableScheduling
 @ConditionalOnProperty(name = "paylink.notifications.enabled", havingValue = "true")
 public class NotificationDeliveryConfiguration {
+
+    private static final Logger log = LoggerFactory.getLogger(NotificationDeliveryConfiguration.class);
+
+    @Bean
+    @ConditionalOnMissingBean(NotificationTransport.class)
+    NotificationTransport notificationTransport(
+            @Value("${paylink.notifications.simulate-failure-channel:}") String simulateFailureChannel
+    ) {
+        return (deliveryId, channel, destination, message) -> {
+            if (simulateFailureChannel != null && !simulateFailureChannel.isBlank()
+                    && simulateFailureChannel.equalsIgnoreCase(channel.name())) {
+                log.warn("Simulated notification failure [deliveryId={}, channel={}, destination={}]",
+                        deliveryId, channel, destination);
+                return false;
+            }
+            log.info("Notification sent [deliveryId={}, channel={}, destination={}, message={}]",
+                    deliveryId, channel, destination, message);
+            return true;
+        };
+    }
 
     @Bean
     NotificationRetryService notificationRetryService(

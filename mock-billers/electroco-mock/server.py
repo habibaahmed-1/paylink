@@ -216,7 +216,7 @@ class ElectroCoHandler(BaseHTTPRequestHandler):
                 self._payment_response(existing)
             )
 
-        failed = FORCE_FAIL
+        failed = FORCE_FAIL or str(meter).strip() == "20000000"
 
         record = {
             "paymentRef": ref,
@@ -239,6 +239,8 @@ class ElectroCoHandler(BaseHTTPRequestHandler):
         PAYMENTS[ref] = record
 
         delay_ms = max(0, DEFAULT_DELAY_MS)
+        if str(meter).strip() == "99999999":
+            delay_ms = max(delay_ms, 12000)
 
         if delay_ms > 0:
             time.sleep(delay_ms / 1000.0)

@@ -1,0 +1,817 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PayLink — Digital Wallet &amp; Bill Pay</title>
+  <meta name="description" content="PayLink dark-mode digital wallet, bill inquiry, checkout, ledger, notifications, and operations desk.">
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='6' fill='%230f172a'/%3E%3Cpath d='M6 8.5h12M6 12h8M6 15.5h5' stroke='%232dd4bf' stroke-width='2.2' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="/styles.css">
+</head>
+<body>
+  <div class="app-shell">
+    <!-- Top Fintech Navigation Bar -->
+    <header class="topbar" aria-label="Primary header">
+      <div class="topbar-inner">
+        <div class="brand-cluster">
+          <div class="brand-logo" aria-hidden="true">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none">
+              <rect x="3" y="5" width="18" height="14" rx="3.5" stroke="currentColor" stroke-width="2"/>
+              <path d="M3 10H21" stroke="currentColor" stroke-width="2"/>
+              <circle cx="16.5" cy="14.5" r="1.4" fill="currentColor"/>
+            </svg>
+          </div>
+          <div class="brand-title">
+            <h1>PayLink</h1>
+            <button type="button" id="btnHealthBadge" class="status-pill status-pill--loading" title="Click to refresh system health">
+              <span class="status-dot" aria-hidden="true"></span>
+              <span id="healthBadgeText">Checking health…</span>
+            </button>
+          </div>
+        </div>
+
+        <nav class="main-nav" role="tablist" aria-label="PayLink sections">
+          <button type="button" role="tab" class="tab-btn is-active" id="tabBtnPay" data-tab="tabPay" aria-selected="true">Pay</button>
+          <button type="button" role="tab" class="tab-btn" id="tabBtnNotifications" data-tab="tabNotifications" aria-selected="false">
+            Activity <span class="nav-badge" id="notifCountBadge">0</span>
+          </button>
+          <button type="button" role="tab" class="tab-btn" id="tabBtnProfile" data-tab="tabProfile" aria-selected="false">Profile</button>
+          <button type="button" role="tab" class="tab-btn" id="tabBtnInspector" data-tab="tabInspector" aria-selected="false">Inspector</button>
+          <button type="button" role="tab" class="tab-btn" id="tabBtnAdmin" data-tab="tabAdmin" aria-selected="false">Operations</button>
+          <button type="button" role="tab" class="tab-btn" id="tabBtnAuth" data-tab="tabAuth" aria-selected="false">Sign In</button>
+        </nav>
+
+        <div class="topbar-actions">
+          <button type="button" id="headerUserPill" class="user-chip" title="View customer profile or sign in">
+            <span class="user-avatar" id="headerUserAvatar">?</span>
+            <span class="user-chip-text">
+              <strong id="headerUserName">Sign In / Register</strong>
+              <small id="headerUserSub">Guest browsing</small>
+            </span>
+          </button>
+          <button type="button" id="btnQuickDemo" class="btn btn--primary btn--sm">1-Click Demo</button>
+          <button type="button" id="btnNewSession" class="btn btn--ghost btn--sm" title="Reset current demo session">Reset</button>
+          <span id="sessionRolePill" class="role-pill sr-only">No Active Session</span>
+        </div>
+      </div>
+    </header>
+
+    <!-- Focused Main Workspace -->
+    <main class="workspace">
+
+      <!-- ================================================================ -->
+      <!-- TAB 1: PAY & WALLET (Calm Home Dashboard)                        -->
+      <!-- ================================================================ -->
+      <section class="tab-panel is-active" id="tabPay" role="tabpanel" aria-labelledby="tabBtnPay">
+        <div class="home-grid">
+          <!-- Left Primary Column: Wallet Card + Pay Bill -->
+          <div class="home-main-col">
+
+            <!-- Clean Dark Wallet Hero Card -->
+            <section class="wallet-hero" aria-label="Active wallet balance">
+              <div class="wallet-hero-top">
+                <div class="wallet-owner">
+                  <span class="wallet-eyebrow">Active Wallet</span>
+                  <div class="wallet-owner-line">
+                    <span id="kpiCustomerSubtitle">No customer active — click 1-Click Demo or Sign In</span>
+                    <span class="tier-pill" id="kpiAccountTier">—</span>
+                    <span class="sr-only" id="kpiTierTag">TIER</span>
+                  </div>
+                </div>
+                <div class="wallet-hero-btns">
+                  <button type="button" id="btnToggleTopup" class="btn btn--secondary btn--sm">+ Add Funds</button>
+                  <button type="button" id="btnRefreshAll" class="btn btn--ghost btn--sm">Refresh</button>
+                </div>
+              </div>
+
+              <div class="wallet-balance-row">
+                <div>
+                  <div class="wallet-balance-value mono" id="kpiAvailableBalance">— EGP</div>
+                  <div class="wallet-submetrics">
+                    <span class="submetric">Held in Escrow: <strong class="mono" id="kpiHeldBalance">— EGP</strong></span>
+                    <span class="dot-sep" aria-hidden="true">•</span>
+                    <span class="submetric mono" id="kpiWalletSubtitle">Wallet ID: —</span>
+                    <span class="dot-sep" aria-hidden="true">•</span>
+                    <span class="submetric mono" id="kpiDailyLimitMeta">Daily Limit: — / —</span>
+                  </div>
+                </div>
+                <div class="latest-state-pill">
+                  <span class="latest-state-label" id="kpiLastStateTag">IDLE</span>
+                  <strong id="kpiLastState">READY</strong>
+                  <span class="mono" id="kpiLastRefMeta">No recent checkout</span>
+                </div>
+              </div>
+
+              <!-- Collapsible Top-Up Drawer (cleanly tucked until clicked) -->
+              <div class="topup-drawer is-hidden" id="topupDrawer">
+                <div class="topup-drawer-grid">
+                  <div class="field">
+                    <label for="inputTopupAmount">Amount (EGP)</label>
+                    <input type="number" id="inputTopupAmount" value="1000" min="5" max="10000" step="0.01">
+                  </div>
+                  <div class="field">
+                    <label for="selectFundingChannel">Funding Source</label>
+                    <select id="selectFundingChannel">
+                      <option value="INSTAPAY">InstaPay Instant</option>
+                      <option value="CARD">Debit / Credit Card</option>
+                      <option value="BANK_TRANSFER">Bank Transfer</option>
+                    </select>
+                  </div>
+                  <div class="field field--end">
+                    <button type="button" id="btnAddFunds" class="btn btn--primary">Confirm Top Up</button>
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            <!-- Slim 6-Stage Execution Strip -->
+            <section class="pipeline-bar" aria-label="Payment execution pipeline">
+              <div class="pipeline-head">
+                <span class="pipeline-title">Execution Flow</span>
+                <span class="pipeline-status-text" id="pipelineSubtitle">Ready for checkout</span>
+                <span class="pipeline-ms mono" id="pipelineLatency">Idle</span>
+              </div>
+              <ol class="pipeline-track" id="pipelineSteps">
+                <li class="pipe-step" data-step="1"><span class="pipe-dot"></span><span>1. Checks</span></li>
+                <li class="pipe-step" data-step="2"><span class="pipe-dot"></span><span>2. Hold</span></li>
+                <li class="pipe-step" data-step="3"><span class="pipe-dot"></span><span>3. Biller</span></li>
+                <li class="pipe-step" data-step="4"><span class="pipe-dot"></span><span>4. Settle</span></li>
+                <li class="pipe-step" data-step="5"><span class="pipe-dot"></span><span>5. Ledger</span></li>
+                <li class="pipe-step" data-step="6"><span class="pipe-dot"></span><span>6. Notify</span></li>
+              </ol>
+            </section>
+
+            <!-- Clean Bill Checkout Card -->
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h2>Pay a Bill</h2>
+                  <p class="card-desc">Select a provider, enter your billing details, and confirm payment.</p>
+                </div>
+                <span class="pill-tag mono" id="selectedServiceBadge">SERVICE: ELECTRO_CO</span>
+              </div>
+
+              <!-- 3 Calm Biller Tiles -->
+              <div class="biller-grid" role="radiogroup" aria-label="Select utility biller">
+                <button type="button" class="biller-tile is-selected" data-biller="ELECTRO_CO">
+                  <div class="biller-tile-top">
+                    <span class="biller-name">ElectroCo</span>
+                    <span class="protocol-tag">REST v2</span>
+                  </div>
+                  <span class="biller-sub">Electricity • 2.50 EGP fee</span>
+                </button>
+                <button type="button" class="biller-tile" data-biller="AQUA_CO">
+                  <div class="biller-tile-top">
+                    <span class="biller-name">AquaCo</span>
+                    <span class="protocol-tag">SOAP XML</span>
+                  </div>
+                  <span class="biller-sub">Water • 2.00 / 4.00 EGP</span>
+                </button>
+                <button type="button" class="biller-tile" data-biller="TOPUP_NET">
+                  <div class="biller-tile-top">
+                    <span class="biller-name">TopUpNet</span>
+                    <span class="protocol-tag">ASYNC 202</span>
+                  </div>
+                  <span class="biller-sub">Mobile • 1.5% (min 1 EGP)</span>
+                </button>
+              </div>
+
+              <!-- Payment Input Grid -->
+              <form id="paymentForm" class="form-grid" novalidate>
+                <div class="field">
+                  <label for="inputAccountRef" id="labelAccountRef">Meter Number (ElectroCo)</label>
+                  <input type="text" id="inputAccountRef" value="12345678" required placeholder="e.g. 12345678">
+                </div>
+
+                <div class="field">
+                  <label for="inputAmount">Amount (EGP)</label>
+                  <input type="number" id="inputAmount" step="0.01" min="0.01" value="350.00" required>
+                </div>
+
+                <div class="field">
+                  <label for="inputMobile">Notification Mobile (Optional)</label>
+                  <input type="text" id="inputMobile" value="01012345678" placeholder="010xxxxxxxx">
+                </div>
+
+                <div class="field">
+                  <label for="inputPushToken">Push Token (Optional)</label>
+                  <input type="text" id="inputPushToken" value="expo-demo-token-01" placeholder="Device push token">
+                </div>
+              </form>
+
+              <!-- Fee Preview & Options -->
+              <div class="quote-box">
+                <div class="quote-figures">
+                  <div class="quote-item">
+                    <span>Fee</span>
+                    <strong class="mono" id="quoteFee">2.50 EGP</strong>
+                  </div>
+                  <div class="quote-sep" aria-hidden="true"></div>
+                  <div class="quote-item">
+                    <span>Total Debit</span>
+                    <strong class="mono quote-total" id="quoteTotal">352.50 EGP</strong>
+                  </div>
+                  <span id="quotePromoBadge" class="badge badge--emerald is-hidden">Zero-Fee Promo</span>
+                  <span id="quoteAgentBadge" class="badge badge--sky is-hidden">Agent Commission: <strong class="mono" id="quoteCommission">0.00</strong> EGP</span>
+                </div>
+                <div class="quote-switches">
+                  <label class="switch-label">
+                    <input type="checkbox" id="chkGuestMode">
+                    <span>Guest (SMS only)</span>
+                  </label>
+                  <label class="switch-label">
+                    <input type="checkbox" id="chkAgentMode">
+                    <span>Agent (40% Comm.)</span>
+                  </label>
+                </div>
+              </div>
+
+              <!-- Primary Action Row -->
+              <div class="pay-actions">
+                <button type="button" id="btnPayNow" class="btn btn--primary btn--lg">Pay Now</button>
+                <button type="button" id="btnInquire" class="btn btn--secondary btn--lg">Inquire Bill</button>
+              </div>
+              <p class="inline-feedback" id="payFormFeedback" role="status" aria-live="polite"></p>
+
+              <!-- Quiet Collapsible Sandbox Drawer for Demo / Hard Cases -->
+              <div class="sandbox-accordion">
+                <button type="button" class="accordion-toggle" id="btnToggleScenarios" aria-expanded="false" aria-controls="scenariosDrawer">
+                  <span>Test Scenarios, Idempotency &amp; Hard Cases</span>
+                  <span class="accordion-arrow" id="scenariosArrow">Show &#9662;</span>
+                </button>
+
+                <div class="scenarios-drawer is-hidden" id="scenariosDrawer">
+                  <div class="preset-section">
+                    <div class="preset-head">
+                      <span class="group-label">Idempotency Checks (HC-01)</span>
+                    </div>
+                    <div class="chip-row">
+                      <button type="button" id="btnIdemReplay" class="chip-btn" disabled title="Replay exact previous Idempotency-Key + body">
+                        <span class="dot dot--sky"></span> Replay Same Key (HC-01)
+                      </button>
+                      <button type="button" id="btnIdemConflict" class="chip-btn" disabled title="Send same Idempotency-Key with altered amount -> 409 Conflict">
+                        <span class="dot dot--rose"></span> Replay Conflict (409)
+                      </button>
+                    </div>
+                  </div>
+
+                  <div class="preset-section">
+                    <div class="preset-head">
+                      <span class="group-label" id="billerPresetLabel">ElectroCo Test Scenarios</span>
+                    </div>
+                    <div class="chip-row" id="billerPresetButtons"></div>
+                  </div>
+
+                  <div class="preset-section">
+                    <div class="preset-head">
+                      <span class="group-label">Fraud, Limits &amp; Concurrency</span>
+                    </div>
+                    <div class="chip-row">
+                      <button type="button" class="chip-btn" id="btnPresetBelowMin"><span class="dot dot--amber"></span> Below Min (2 EGP)</button>
+                      <button type="button" class="chip-btn" id="btnPresetOverLimit"><span class="dot dot--amber"></span> Over Limit (15,000 EGP)</button>
+                      <button type="button" class="chip-btn" id="btnPresetOverBalance"><span class="dot dot--amber"></span> Over Balance (9,500 EGP)</button>
+                      <button type="button" class="chip-btn" id="btnPresetVelocity"><span class="dot dot--rose"></span> Velocity Burst 6x</button>
+                      <button type="button" class="chip-btn" id="btnPresetRace"><span class="dot dot--sky"></span> Concurrent Race 2x (HC-04)</button>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right Activity Column: Single Clean Tabbed Card (Transactions | Alerts) -->
+          <aside class="home-side-col" aria-label="Activity stream">
+            <section class="card activity-card">
+              <div class="activity-head">
+                <div class="segmented-ctrl" role="tablist" aria-label="Activity view">
+                  <button type="button" class="seg-btn is-active" id="activitySubTabTx">Transactions</button>
+                  <button type="button" class="seg-btn" id="activitySubTabNotif">Alerts <span class="seg-count" id="activityNotifPillCount">0</span></button>
+                </div>
+                <button type="button" id="btnSyncHistory" class="btn btn--ghost btn--sm">Sync</button>
+              </div>
+
+              <!-- Pane 1: Transaction Feed -->
+              <div id="activityPaneTx" class="activity-pane">
+                <div id="livePaymentFeed" class="feed-list">
+                  <div class="empty-state">
+                    <p>No payments yet</p>
+                    <span>Start with <strong>1-Click Demo</strong> or sign in, then submit a payment.</span>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Pane 2: Recent Notifications Preview -->
+              <div id="activityPaneNotif" class="activity-pane is-hidden">
+                <div class="pane-toolbar">
+                  <span class="hint-text">Latest RabbitMQ alerts</span>
+                  <button type="button" id="btnJumpNotifications" class="link-btn">Open Full Log &rarr;</button>
+                </div>
+                <div id="latestNotifPreview" class="notif-list">
+                  <div class="empty-state">
+                    <p>No notifications yet</p>
+                    <span>SMS and Push dispatches appear here after checkout.</span>
+                  </div>
+                </div>
+              </div>
+            </section>
+          </aside>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 2: NOTIFICATIONS                                             -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tabNotifications" role="tabpanel" aria-labelledby="tabBtnNotifications">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Notifications &amp; Event Stream</h2>
+              <p class="card-desc">RabbitMQ checkout alerts (<code>paylink.notifications</code>) — SMS &amp; Push status per transaction. Broker UI: <a href="http://localhost:15672" target="_blank" rel="noopener">localhost:15672</a></p>
+            </div>
+            <button type="button" id="btnClearNotifications" class="btn btn--ghost btn--sm">Clear Log</button>
+          </div>
+
+          <div class="chip-row" id="notifFilterRow">
+            <button type="button" class="chip-btn is-active" data-nfilter="ALL">All Events</button>
+            <button type="button" class="chip-btn" data-nfilter="COMPLETED">Completed Receipts</button>
+            <button type="button" class="chip-btn" data-nfilter="FAILED">Failed &amp; Refund Alerts</button>
+            <button type="button" class="chip-btn" data-nfilter="UNKNOWN">Unknown Advisories</button>
+            <button type="button" class="chip-btn" data-nfilter="GUEST">Guest (SMS Only)</button>
+          </div>
+
+          <div id="fullNotificationList" class="notif-log-grid">
+            <div class="empty-state">
+              <p>No notifications recorded yet</p>
+              <span>Complete a payment to inspect SMS and Push event payloads.</span>
+            </div>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 3: CUSTOMER PROFILE & LEDGER (Clean, No Auth Clutter!)       -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tabProfile" role="tabpanel" aria-labelledby="tabBtnProfile">
+        <!-- Customer Identity Hero Banner (Prominent Full Name & Email!) -->
+        <section class="card profile-hero">
+          <div class="profile-identity">
+            <div class="profile-avatar-lg" id="profAvatar">?</div>
+            <div class="profile-meta">
+              <div class="profile-name-row">
+                <h2 id="profFullName">No Active Customer</h2>
+                <span class="tier-pill" id="profTier">—</span>
+              </div>
+              <p class="profile-email" id="profEmail">Sign in or launch a 1-Click Demo account to manage your profile and wallet ledger.</p>
+              <div class="profile-id-chips">
+                <span class="meta-chip">Customer ID: <strong class="mono" id="profCustomerId">—</strong></span>
+                <span class="meta-chip">Wallet ID: <strong class="mono" id="profWalletId">—</strong></span>
+                <span class="meta-chip">Txns (Total / OK): <strong class="mono" id="profCounts">—</strong></span>
+              </div>
+            </div>
+          </div>
+          <div class="profile-actions">
+            <button type="button" id="btnGoToAuth" class="btn btn--secondary btn--sm">Switch / Sign In</button>
+            <button type="button" id="btnCustomerLogout" class="btn btn--outline-danger btn--sm">Sign Out</button>
+          </div>
+        </section>
+
+        <div class="profile-grid">
+          <!-- Left: Daily Limit + Request Refund -->
+          <div class="stack-col">
+            <section class="card">
+              <div class="card-head card-head--tight">
+                <div>
+                  <h3>Daily KYC Limit</h3>
+                  <p class="card-desc">Spending cap resets daily at 00:00 Cairo time.</p>
+                </div>
+              </div>
+              <div class="limit-progress-wrap">
+                <div class="limit-progress-labels">
+                  <span>Used Today</span>
+                  <strong class="mono" id="profLimitLabel">0.00 / 5,000.00 EGP</strong>
+                </div>
+                <div class="progress-track">
+                  <div class="progress-fill" id="profLimitBar" style="width: 0%;"></div>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head card-head--tight">
+                <div>
+                  <h3>Request Refund (FR-27)</h3>
+                  <p class="card-desc">Submit a refund on a <code>COMPLETED</code> bill payment for Support review.</p>
+                </div>
+              </div>
+              <form id="refundRequestForm" class="form-stack" novalidate>
+                <div class="field">
+                  <label for="inputRefundPaymentRef">Payment Reference</label>
+                  <input type="text" id="inputRefundPaymentRef" class="mono" placeholder="PAY-...">
+                </div>
+                <div class="field">
+                  <label for="inputRefundReason">Reason</label>
+                  <input type="text" id="inputRefundReason" value="Duplicate customer bill payment request" placeholder="Explain refund request">
+                </div>
+                <button type="submit" id="btnSubmitRefund" class="btn btn--primary">Submit Refund Request</button>
+              </form>
+
+              <div class="refund-result-box is-hidden" id="refundResultBox">
+                <div class="kv-grid">
+                  <div><span class="kv-label">Refund Reference</span><strong class="mono" id="resRefundRef">—</strong></div>
+                  <div><span class="kv-label">Status</span><strong id="resRefundStatus">—</strong></div>
+                </div>
+                <p class="hint-text">Auto-copied to Support Desk inside Operations.</p>
+              </div>
+            </section>
+          </div>
+
+          <!-- Right: Double-Entry Append-Only Wallet Ledger -->
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h3>Append-Only Wallet Ledger</h3>
+                <p class="card-desc">Double-entry history (<code>CREDIT</code>, <code>HOLD</code>, <code>CAPTURE</code>, <code>RELEASE</code>).</p>
+              </div>
+              <button type="button" id="btnReloadLedger" class="btn btn--ghost btn--sm">Reload</button>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>#</th>
+                    <th>Operation</th>
+                    <th>Available</th>
+                    <th>Held</th>
+                    <th>Reference</th>
+                  </tr>
+                </thead>
+                <tbody id="ledgerTableBody">
+                  <tr>
+                    <td colspan="5" class="table-empty">Sign in or launch 1-Click Demo to view wallet ledger entries.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 4: PAYMENT INSPECTOR                                         -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tabInspector" role="tabpanel" aria-labelledby="tabBtnInspector">
+        <section class="card">
+          <div class="card-head">
+            <div>
+              <h2>Payment Inspector</h2>
+              <p class="card-desc">Look up any payment reference as Customer or Support, poll async status, or request a refund.</p>
+            </div>
+          </div>
+
+          <form id="inspectorForm" class="inspector-bar" novalidate>
+            <input type="text" id="inputInspectRef" class="mono" placeholder="Enter Payment Reference (PAY-...)">
+            <select id="selectInspectScope">
+              <option value="CUSTOMER">Customer Endpoint</option>
+              <option value="SUPPORT">Support Endpoint</option>
+            </select>
+            <button type="submit" id="btnInspectLookup" class="btn btn--primary">Inspect</button>
+            <button type="button" id="btnInspectPoll" class="btn btn--secondary">Re-Poll</button>
+            <button type="button" id="btnInspectRefund" class="btn btn--ghost">Request Refund</button>
+          </form>
+
+          <div class="chip-row" id="recentRefChips"></div>
+
+          <div class="inspector-grid" id="inspectorResultPanel">
+            <div class="inspector-summary" id="inspectorSummaryCard">
+              <div class="empty-state">
+                <p>No payment selected</p>
+                <span>Click any payment in Activity or paste a PAY reference above.</span>
+              </div>
+            </div>
+            <pre class="code-box" id="inspectorJsonOutput">// Inspected payment payload will appear here</pre>
+          </div>
+        </section>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 5: OPERATIONS & ADMIN (Cleanly Split Into 3 Sub-Tabs)        -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tabAdmin" role="tabpanel" aria-labelledby="tabBtnAdmin">
+        <div class="admin-topbar">
+          <div>
+            <h2>Operations &amp; Administration</h2>
+            <p class="card-desc">Dedicated workspace for Customer Support, Daily Reconciliation, Financial Reports, Promotions, and Fraud Limits.</p>
+          </div>
+          <div class="segmented-ctrl" role="tablist" aria-label="Operations sections">
+            <button type="button" class="seg-btn is-active" id="adminSubTabSupport">Support Desk</button>
+            <button type="button" class="seg-btn" id="adminSubTabRecon">Reconciliation</button>
+            <button type="button" class="seg-btn" id="adminSubTabCatalog">Reports, Promos &amp; Limits</button>
+          </div>
+        </div>
+
+        <!-- SUB-PANE 1: SUPPORT DESK -->
+        <div id="adminPaneSupport" class="admin-pane">
+          <div class="two-col-even">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Support Session &amp; Customer Actions</h3>
+                  <p class="card-desc">Sign in (<code>support</code> / <code>support123</code>) to verify KYC tiers, block/unblock accounts, or inspect history.</p>
+                </div>
+                <span class="badge badge--neutral" id="supportAuthStatus">Signed Out</span>
+              </div>
+
+              <form id="supportLoginForm" class="form-grid" novalidate>
+                <div class="field">
+                  <label for="inputSupportUser">Username</label>
+                  <input type="text" id="inputSupportUser" value="support">
+                </div>
+                <div class="field">
+                  <label for="inputSupportPass">Password</label>
+                  <input type="password" id="inputSupportPass" value="support123">
+                </div>
+                <div class="field field--full action-row">
+                  <button type="submit" id="btnSupportLogin" class="btn btn--primary">Login Support</button>
+                  <button type="button" id="btnSupportLogout" class="btn btn--ghost">Logout</button>
+                </div>
+              </form>
+
+              <hr class="divider">
+
+              <div class="form-grid">
+                <div class="field">
+                  <label for="inputSupportCustomerId">Target Customer ID</label>
+                  <input type="number" id="inputSupportCustomerId" placeholder="1">
+                </div>
+                <div class="field">
+                  <label for="inputSupportReason">Action Reason</label>
+                  <input type="text" id="inputSupportReason" value="Operations desk verification">
+                </div>
+                <div class="field field--full action-row">
+                  <button type="button" id="btnSupportVerify" class="btn btn--secondary">Verify Tier (VERIFIED)</button>
+                  <button type="button" id="btnSupportBlock" class="btn btn--outline-danger">Block</button>
+                  <button type="button" id="btnSupportUnblock" class="btn btn--outline">Unblock</button>
+                  <button type="button" id="btnSupportCustPayments" class="btn btn--ghost">Fetch Payments</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Refund Decision Queue (FR-27)</h3>
+                  <p class="card-desc">Approve or reject pending customer refund requests by <code>RFD-...</code> reference.</p>
+                </div>
+              </div>
+              <div class="form-stack">
+                <div class="field">
+                  <label for="inputSupportRefundRef">Refund Reference</label>
+                  <input type="text" id="inputSupportRefundRef" class="mono" placeholder="RFD-...">
+                </div>
+                <div class="field">
+                  <label for="inputSupportRefundNote">Decision Note</label>
+                  <input type="text" id="inputSupportRefundNote" value="Verified and approved by Support">
+                </div>
+                <div class="action-row">
+                  <button type="button" id="btnSupportApproveRefund" class="btn btn--primary">Approve Refund</button>
+                  <button type="button" id="btnSupportRejectRefund" class="btn btn--outline-danger">Reject Refund</button>
+                </div>
+              </div>
+            </section>
+          </div>
+        </div>
+
+        <!-- SUB-PANE 2: DAILY RECONCILIATION -->
+        <div id="adminPaneRecon" class="admin-pane is-hidden">
+          <section class="card">
+            <div class="card-head">
+              <div>
+                <h3>Daily Reconciliation Engine (FR-26)</h3>
+                <p class="card-desc">Compare held <code>UNKNOWN</code> or <code>SENT_TO_BILLER</code> payments against settled biller settlement files.</p>
+              </div>
+              <button type="button" id="btnFillUnknownRef" class="btn btn--secondary btn--sm">Fill Latest UNKNOWN Ref</button>
+            </div>
+
+            <form id="reconForm" class="form-grid" novalidate>
+              <div class="field">
+                <label for="selectReconBiller">Biller Code</label>
+                <select id="selectReconBiller">
+                  <option value="ELECTRO_CO">ELECTRO_CO</option>
+                  <option value="AQUA_CO">AQUA_CO</option>
+                  <option value="TOPUP_NET">TOPUP_NET</option>
+                </select>
+              </div>
+              <div class="field">
+                <label for="inputReconDate">Business Date</label>
+                <input type="date" id="inputReconDate">
+              </div>
+              <div class="field field--full">
+                <label for="inputReconRefs">Settled References from Biller File (comma-separated)</label>
+                <input type="text" id="inputReconRefs" class="mono" placeholder="PAY-..., PAY-...">
+              </div>
+              <div class="field field--full recon-footer">
+                <label class="switch-label">
+                  <input type="checkbox" id="chkReconComplete" checked>
+                  <span>Complete Daily Settlement File (triggers refund if UNKNOWN missing)</span>
+                </label>
+                <button type="submit" id="btnRunRecon" class="btn btn--primary">Run Reconciliation</button>
+              </div>
+            </form>
+
+            <div class="table-wrap recon-table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Payment Ref</th>
+                    <th>PayLink Status</th>
+                    <th>Outcome</th>
+                    <th>Recommendation</th>
+                  </tr>
+                </thead>
+                <tbody id="reconTableBody">
+                  <tr>
+                    <td colspan="4" class="table-empty">Run reconciliation to inspect matched or discrepant items.</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+          </section>
+        </div>
+
+        <!-- SUB-PANE 3: REPORTS, PROMOTIONS & LIMITS -->
+        <div id="adminPaneCatalog" class="admin-pane is-hidden">
+          <div class="two-col-even">
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h3>Daily Financial Report &amp; Promotions</h3>
+                  <p class="card-desc">Live SQL transaction totals (FR-28) and zero-fee promotional windows.</p>
+                </div>
+                <button type="button" id="btnLoadDailyReport" class="btn btn--secondary btn--sm">Load Report</button>
+              </div>
+
+              <div class="report-stats-grid" id="adminReportGrid">
+                <div class="stat-mini"><span>Successful Txns</span><strong class="mono" id="repTxCount">—</strong></div>
+                <div class="stat-mini"><span>Bill Volume</span><strong class="mono" id="repVolume">—</strong></div>
+                <div class="stat-mini"><span>Fees Collected</span><strong class="mono" id="repFees">—</strong></div>
+                <div class="stat-mini"><span>Agent Commissions</span><strong class="mono" id="repCommissions">—</strong></div>
+                <div class="stat-mini stat-mini--accent"><span>Net Revenue</span><strong class="mono" id="repNetRevenue">—</strong></div>
+              </div>
+              <p class="hint-text mono" id="repFailuresText">Failures by biller: —</p>
+
+              <hr class="divider">
+
+              <h4 class="subsection-title">Biller Zero-Fee Promotion Window</h4>
+              <div class="form-grid">
+                <div class="field">
+                  <label for="selectPromoBiller">Biller</label>
+                  <select id="selectPromoBiller">
+                    <option value="ELECTRO_CO">ELECTRO_CO</option>
+                    <option value="AQUA_CO">AQUA_CO</option>
+                    <option value="TOPUP_NET">TOPUP_NET</option>
+                  </select>
+                </div>
+                <div class="field">
+                  <label for="inputPromoStart">Promo Start (ISO UTC)</label>
+                  <input type="text" id="inputPromoStart" class="mono" placeholder="2026-12-17T00:00:00Z">
+                </div>
+                <div class="field">
+                  <label for="inputPromoEnd">Promo End (ISO UTC)</label>
+                  <input type="text" id="inputPromoEnd" class="mono" placeholder="2026-12-18T00:00:00Z">
+                </div>
+                <div class="field field--full action-row">
+                  <button type="button" id="btnPresetPromoNow" class="btn btn--ghost btn--sm">Fill 24h Window</button>
+                  <button type="button" id="btnActivatePromo" class="btn btn--primary btn--sm">Activate Promo</button>
+                  <button type="button" id="btnClearPromo" class="btn btn--outline-danger btn--sm">Clear Promo</button>
+                </div>
+              </div>
+            </section>
+
+            <section class="card">
+              <div class="card-head">
+                <div>
+                  <h3>System Fraud Limits &amp; Audit Logs</h3>
+                  <p class="card-desc">Adjust daily KYC caps &amp; velocity guardrails (<code>PUT /api/admin/billers/limits</code>).</p>
+                </div>
+                <button type="button" id="btnLoadLimits" class="btn btn--ghost btn--sm">Reload</button>
+              </div>
+
+              <form id="limitsForm" class="limits-grid" novalidate>
+                <div class="field"><label for="limBasic">Basic Daily Limit</label><input type="number" step="0.01" id="limBasic"></div>
+                <div class="field"><label for="limVerified">Verified Daily Limit</label><input type="number" step="0.01" id="limVerified"></div>
+                <div class="field"><label for="limMin">Min Payment</label><input type="number" step="0.01" id="limMin"></div>
+                <div class="field"><label for="limMax">Max Single Payment</label><input type="number" step="0.01" id="limMax"></div>
+                <div class="field"><label for="limVelMax">Velocity Max Txns</label><input type="number" id="limVelMax"></div>
+                <div class="field"><label for="limVelWin">Window (Seconds)</label><input type="number" id="limVelWin"></div>
+                <div class="field"><label for="limBlockMin">Block (Minutes)</label><input type="number" id="limBlockMin"></div>
+                <div class="field field--end">
+                  <button type="submit" id="btnSaveLimits" class="btn btn--primary">Save Limits</button>
+                </div>
+              </form>
+
+              <hr class="divider">
+
+              <div class="card-head card-head--tight">
+                <h4 class="subsection-title">Recent Catalog Audit Logs</h4>
+                <button type="button" id="btnLoadAuditLogs" class="btn btn--secondary btn--sm">Load Logs</button>
+              </div>
+              <div class="table-wrap audit-table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Time</th>
+                      <th>Actor</th>
+                      <th>Action</th>
+                      <th>Target</th>
+                      <th>Details</th>
+                    </tr>
+                  </thead>
+                  <tbody id="auditTableBody">
+                    <tr>
+                      <td colspan="5" class="table-empty">Click Load Logs to inspect administrative changes.</td>
+                    </tr>
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================================================================ -->
+      <!-- TAB 6: DEDICATED SIGN IN / CREATE ACCOUNT                        -->
+      <!-- ================================================================ -->
+      <section class="tab-panel" id="tabAuth" role="tabpanel" aria-labelledby="tabBtnAuth">
+        <div class="auth-stage">
+          <section class="card auth-card">
+            <div class="auth-header">
+              <h2>Welcome to PayLink</h2>
+              <p class="card-desc">Sign in to your wallet or register a new customer account.</p>
+            </div>
+
+            <div class="segmented-ctrl segmented-ctrl--full" role="tablist" aria-label="Authentication mode">
+              <button type="button" class="seg-btn is-active" id="btnShowLoginMode">Sign In</button>
+              <button type="button" class="seg-btn" id="btnShowRegisterMode">Create Account</button>
+            </div>
+
+            <form id="customerAuthForm" class="form-stack" novalidate>
+              <div class="field is-hidden" id="fieldRegisterName">
+                <label for="inputAuthFullName">Full Name</label>
+                <input type="text" id="inputAuthFullName" placeholder="e.g. Habiba Ahmed">
+              </div>
+              <div class="field">
+                <label for="inputAuthEmail">Email Address</label>
+                <input type="email" id="inputAuthEmail" placeholder="name@example.com">
+              </div>
+              <div class="field">
+                <label for="inputAuthPassword">Password (min 8 chars)</label>
+                <input type="password" id="inputAuthPassword" value="DemoPass123!">
+              </div>
+              <button type="submit" id="btnCustomerAuthSubmit" class="btn btn--primary btn--lg btn--full">Sign In as Customer</button>
+            </form>
+
+            <div class="auth-divider"><span>or</span></div>
+
+            <button type="button" id="btnAuthQuickDemo" class="btn btn--secondary btn--full">
+              Launch 1-Click Demo Customer (+1,000 EGP)
+            </button>
+          </section>
+        </div>
+      </section>
+
+    </main>
+
+    <!-- Sleek Collapsible Developer & API Footer -->
+    <footer class="app-footer" aria-label="Developer tools and API trace">
+      <div class="footer-bar">
+        <div class="footer-left">
+          <span class="footer-label">API Trace</span>
+          <span class="pill-tag mono" id="rawMethodPath">READY</span>
+          <span class="badge badge--neutral mono" id="rawHttpStatus">—</span>
+          <span class="hint-text mono" id="rawLatency">— ms</span>
+        </div>
+        <div class="footer-right">
+          <a href="/swagger-ui/index.html" target="_blank" rel="noopener" class="footer-link">Swagger API</a>
+          <a href="http://localhost:15672" target="_blank" rel="noopener" class="footer-link" title="guest / paylink">RabbitMQ :15672</a>
+          <button type="button" id="btnCopyRawJson" class="btn btn--ghost btn--sm">Copy JSON</button>
+          <button type="button" id="btnToggleRawConsole" class="btn btn--secondary btn--sm" aria-expanded="false">View JSON &#9652;</button>
+        </div>
+      </div>
+      <div class="raw-drawer is-hidden" id="rawConsoleBody">
+        <pre class="code-box code-box--raw" id="rawApiOutput">{
+  "status": "ready",
+  "hint": "Live HTTP status, latency, and JSON payloads appear here."
+}</pre>
+      </div>
+    </footer>
+  </div>
+
+  <!-- Toast Stack -->
+  <div id="toastRegion" class="toast-region" aria-live="polite" aria-atomic="true"></div>
+
+  <script src="/app.js"></script>
+</body>
+</html>

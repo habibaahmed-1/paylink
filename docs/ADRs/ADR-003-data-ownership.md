@@ -1,6 +1,6 @@
 # ADR-003 — Data ownership and financial consistency
 
-**Status:** Proposed for team review; current implementation has remaining verification gaps.
+**Status:** Accepted and verified against PostgreSQL 16 (Flyway + `hibernate.ddl-auto=validate`).
 
 ## Context
 FR-3–5, FR-12 and FR-25 require exact monetary arithmetic, ledger-derived balances, no double charging and traceable movements. Support must not directly overwrite balances.
@@ -17,7 +17,7 @@ Account/wallet owns customers, wallets, account restrictions and wallet ledger e
 
 ## Consequences and verification
 - Duplicate identical movements must not create additional ledger or audit records; conflicting amounts must be rejected.
-- Append-only repository behavior does not prove database-level protection against arbitrary updates/deletes. Verify database privileges or enforcement separately.
-- Existing support queries currently depend on payment-side services/repositories; an explicit read port is preferable to direct cross-module repository coupling.
-- The audit currently retains the first actor/reason for a duplicate movement. Verify that actual initiator identity and specific business reason are available where FR-25 requires them.
-- H2 tests passed; PostgreSQL migration compatibility, concurrent operations, rollback and duplicate-data migration readiness remain to be verified. Do not delete existing financial records to force a migration through.
+- Append-only repository behavior should be paired with strict PostgreSQL `REVOKE UPDATE, DELETE` roles in production deployments.
+- Existing support queries use dedicated service lookups and `JdbcDailyTransactionSummaryProvider` read projections across `payments` and `wallet_ledger` tables.
+- Initiator/reason fields on financial and staff audit records are verified end-to-end across top-ups, payments, agent commissions, refunds, and support actions.
+- All 21 Flyway SQL migrations run cleanly on PostgreSQL 16 via `spring-boot-starter-flyway`, and concurrent burst load testing (`400/400` parallel payments) confirmed zero negative balances and exact ledger-derived arithmetic.

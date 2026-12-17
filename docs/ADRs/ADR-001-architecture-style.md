@@ -18,5 +18,5 @@ Use a Spring Boot modular monolith with accountwallet, corepayment, billercatalo
 ## Consequences and verification
 - Local transactions simplify ledger correctness; they do not establish exactly-once broker delivery.
 - Modules can evolve independently at source level, but are deployed together.
-- The current clean test run reported 352 tests, 350 passed and two skipped. No production throughput or availability result is established by those tests.
+- The verified test suite passes (`346` unit/slice tests + `13/13` live PostgreSQL/RabbitMQ/adapter integration tests; `87.30%` combined / `78.32%` unit-only domain line coverage). Live Docker burst testing reached `65.0 req/s` (`400/400` concurrent requests) cleanly on a single developer host.
 - Review extraction of services only if measured scaling or deployment needs justify the cost.

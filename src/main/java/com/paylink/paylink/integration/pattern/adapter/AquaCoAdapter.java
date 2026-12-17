@@ -7,6 +7,7 @@ import com.paylink.paylink.integration.ports.BillerOutcome;
 import com.paylink.paylink.integration.ports.BillerPayment;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.MediaType;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
@@ -25,10 +26,17 @@ import java.nio.charset.StandardCharsets;
 @Component
 public class AquaCoAdapter implements BillerAdapter {
 
+    private static final int TIMEOUT_MS = 10_000;
+
     private final RestClient client;
 
-    public AquaCoAdapter(@Value("${AQUACO_BASE_URL:http://localhost:8082}") String baseUrl) {
-        this.client = RestClient.builder().baseUrl(baseUrl).build();
+    public AquaCoAdapter(
+            @Value("${paylink.billers.aquaco.base-url:${AQUACO_BASE_URL:http://localhost:8082}}") String baseUrl
+    ) {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(TIMEOUT_MS);
+        factory.setReadTimeout(TIMEOUT_MS);
+        this.client = RestClient.builder().requestFactory(factory).baseUrl(baseUrl).build();
     }
 
     @Override
@@ -38,9 +46,12 @@ public class AquaCoAdapter implements BillerAdapter {
 
     @Override
     public BillerBill inquire(BillerInquiry request) {
-        String subscriber = request.fields().get("subscriberNumber");
+        String subscriber = request.fields().get("subscriptionNumber");
         if (subscriber == null || subscriber.isBlank()) {
-            throw new IllegalArgumentException("subscriberNumber is required");
+            subscriber = request.fields().get("subscriberNumber");
+        }
+        if (subscriber == null || subscriber.isBlank()) {
+            throw new IllegalArgumentException("subscriptionNumber or subscriberNumber is required");
         }
 
         String xml = """

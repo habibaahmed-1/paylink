@@ -15,6 +15,12 @@ public class PaymentSettlement {
     public void complete(Payment payment) {
         payment.moveTo(PaymentStatus.COMPLETED);
         walletPort.captureHeldFunds(payment.getPaymentReference());
+        if (payment.getAgentCommission().signum() > 0 && payment.getAgentWalletId() != null) {
+            walletPort.creditWallet(
+                    payment.getAgentWalletId(),
+                    payment.getAgentCommission(),
+                    "COMM-" + payment.getPaymentReference());
+        }
     }
 
     public void failAndRefund(Payment payment) {

@@ -54,6 +54,12 @@ public class Payment {
     @Column(name = "reason_code", length = 64)
     private String reasonCode;
 
+    @Column(name = "agent_commission", nullable = false, precision = 19, scale = 2)
+    private BigDecimal agentCommission = BigDecimal.ZERO;
+
+    @Column(name = "agent_wallet_id")
+    private Long agentWalletId;
+
     @Column(name = "status_changed_at", nullable = false)
     private Instant statusChangedAt = Instant.now();
     
@@ -173,5 +179,20 @@ public class Payment {
 
     public String getReasonCode() {
         return reasonCode;
+    }
+
+    public void assignAgentCommission(BigDecimal commission, Long agentWalletId) {
+        if (commission != null && commission.signum() > 0 && agentWalletId != null) {
+            this.agentCommission = commission;
+            this.agentWalletId = agentWalletId;
+        }
+    }
+
+    public BigDecimal getAgentCommission() {
+        return agentCommission == null ? BigDecimal.ZERO : agentCommission;
+    }
+
+    public Long getAgentWalletId() {
+        return agentWalletId;
     }
 }

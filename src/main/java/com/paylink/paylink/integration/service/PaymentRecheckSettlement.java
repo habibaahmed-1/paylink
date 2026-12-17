@@ -107,6 +107,12 @@ public class PaymentRecheckSettlement {
                 }
 
                 payment.moveTo(PaymentStatus.COMPLETED);
+                if (payment.getAgentCommission().signum() > 0 && payment.getAgentWalletId() != null) {
+                    wallets.getObject().creditWallet(
+                            payment.getAgentWalletId(),
+                            payment.getAgentCommission(),
+                            "COMM-" + paymentReference);
+                }
                 recordMovement(payment, "CAPTURE", captureReason);
                 events.publishEvent(
                         new Rechecked(paymentReference, PaymentStatus.COMPLETED, null));

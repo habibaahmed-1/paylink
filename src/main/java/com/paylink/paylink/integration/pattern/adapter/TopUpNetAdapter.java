@@ -10,9 +10,12 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
+import org.springframework.http.client.SimpleClientHttpRequestFactory;
 import org.springframework.stereotype.Component;
 import org.springframework.web.client.RestClient;
 import org.springframework.web.client.RestClientException;
+import tools.jackson.core.JacksonException;
+import tools.jackson.databind.json.JsonMapper;
 
 import java.net.SocketTimeoutException;
 import java.net.http.HttpTimeoutException;
@@ -20,17 +23,27 @@ import java.net.http.HttpTimeoutException;
 @Component
 public class TopUpNetAdapter implements BillerAdapter {
 
+    private static final int TIMEOUT_MS = 10_000;
+
     private final RestClient client;
+    private final JsonMapper jsonMapper = JsonMapper.builder().build();
 
     @Autowired
     public TopUpNetAdapter(
-            @Value("${TOPUPNET_BASE_URL:http://localhost:8083}") String baseUrl
+            @Value("${paylink.billers.topupnet.base-url:${TOPUPNET_BASE_URL:http://localhost:8083}}") String baseUrl
     ) {
-        this(RestClient.builder(), baseUrl);
+        this(RestClient.builder().requestFactory(timeoutRequestFactory()), baseUrl);
     }
 
     public TopUpNetAdapter(RestClient.Builder builder, String baseUrl) {
         this.client = builder.baseUrl(baseUrl).build();
+    }
+
+    private static SimpleClientHttpRequestFactory timeoutRequestFactory() {
+        var factory = new SimpleClientHttpRequestFactory();
+        factory.setConnectTimeout(TIMEOUT_MS);
+        factory.setReadTimeout(TIMEOUT_MS);
+        return factory;
     }
 
     @Override
@@ -52,10 +65,12 @@ public class TopUpNetAdapter implements BillerAdapter {
         );
 
         try {
+            byte[] bodyBytes = jsonMapper.writeValueAsBytes(body);
             ResponseEntity<TopUpResponse> response = client.post()
                     .uri("/v1/topups")
                     .contentType(MediaType.APPLICATION_JSON)
-                    .body(body)
+                    .contentLength(bodyBytes.length)
+                    .body(bodyBytes)
                     .retrieve()
                     .toEntity(TopUpResponse.class);
 
@@ -67,8 +82,11 @@ public class TopUpNetAdapter implements BillerAdapter {
             }
 
             return outcome(BillerOutcome.Kind.TRANSPORT_ERROR);
-        } catch (RestClientException ex) {
-            return connectionFailure(ex);
+        } catch (JacksonException | RestClientException ex) {
+            if (ex instanceof RestClientException rce) {
+                return connectionFailure(rce);
+            }
+            return outcome(BillerOutcome.Kind.TRANSPORT_ERROR);
         }
     }
 

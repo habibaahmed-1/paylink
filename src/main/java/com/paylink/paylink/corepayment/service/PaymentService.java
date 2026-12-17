@@ -79,6 +79,13 @@ public class PaymentService {
                 command.amount(),
                 fee
         );
+        if (command.agentInitiated()) {
+            BigDecimal commission = feePort.calculateCommission(command.serviceId(), fee);
+            Long targetAgentWallet = command.agentWalletId() != null
+                    ? command.agentWalletId()
+                    : command.walletId();
+            payment.assignAgentCommission(commission, targetAgentWallet);
+        }
         payment.attachIdempotency(command.idempotencyKey(), fingerprint);
 
         CheckResult check = checksService.checkFraudRules(payment);

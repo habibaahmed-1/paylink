@@ -7,6 +7,7 @@ import com.paylink.paylink.corepayment.service.InitiatePaymentCommand;
 import com.paylink.paylink.corepayment.service.InitiatePaymentResult;
 import com.paylink.paylink.corepayment.service.PaymentQueryService;
 import com.paylink.paylink.corepayment.service.PaymentService;
+import com.paylink.paylink.integration.service.PaymentNotificationService;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -46,6 +47,7 @@ public class PaymentController {
             return failure(400, "MISSING_IDEMPOTENCY_KEY", "Idempotency-Key header is required");
         }
 
+        Map<String, String> fields = request.fields() == null ? Map.of() : request.fields();
         InitiatePaymentCommand command = new InitiatePaymentCommand(
                 request.walletId(),
                 customerId,
@@ -53,7 +55,10 @@ public class PaymentController {
                 request.serviceId(),
                 request.billerAccountRef(),
                 request.amount(),
-                request.fields() == null ? Map.of() : request.fields());
+                fields,
+                resolveRecipient(request, fields),
+                Boolean.TRUE.equals(request.agent()),
+                request.agentWalletId() != null ? request.agentWalletId() : request.walletId());
 
         InitiatePaymentResult result = paymentService.initiatePayment(command);
         Payment payment = result.payment();
@@ -123,5 +128,19 @@ public class PaymentController {
 
     private static ResponseEntity<PaymentResponse> failure(int httpStatus, String code, String message) {
         return ResponseEntity.status(httpStatus).body(PaymentResponse.error(code, message));
+    }
+
+    private static PaymentNotificationService.Recipient resolveRecipient(
+            PaymentRequest request, Map<String, String> fields) {
+        String mobile = request.mobileNumber();
+        if ((mobile == null || mobile.isBlank()) && fields != null) {
+            mobile = fields.get("phoneNumber");
+        }
+        String pushToken = request.pushToken();
+        boolean guest = Boolean.TRUE.equals(request.guest());
+        if ((mobile == null || mobile.isBlank()) && (pushToken == null || pushToken.isBlank())) {
+            return null;
+        }
+        return new PaymentNotificationService.Recipient(mobile, guest ? null : pushToken, guest);
     }
 }

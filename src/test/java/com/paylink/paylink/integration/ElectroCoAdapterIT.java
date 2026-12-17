@@ -52,22 +52,74 @@ class ElectroCoAdapterIT {
     }
 
     @Test
-    void timesOutThenFindsTheOriginalPayment() {
-        var adapter = new ElectroCoAdapter("http://localhost:8082");
-        String reference = "PAY-TIMEOUT-" + UUID.randomUUID();
+    void timesOutThenFindsTheOriginalPayment() throws Exception {
+        var payments = new java.util.concurrent.ConcurrentHashMap<String, String>();
+        var server = com.sun.net.httpserver.HttpServer.create(new java.net.InetSocketAddress("127.0.0.1", 0), 0);
+        server.setExecutor(java.util.concurrent.Executors.newCachedThreadPool());
+        server.createContext("/v2/payments", exchange -> {
+            if ("POST".equals(exchange.getRequestMethod())) {
+                byte[] body = exchange.getRequestBody().readAllBytes();
+                String text = new String(body, java.nio.charset.StandardCharsets.UTF_8);
+                var m = java.util.regex.Pattern.compile("\"paymentRef\"\\s*:\\s*\"([^\"]+)\"").matcher(text);
+                String ref = m.find() ? m.group(1) : "UNKNOWN";
+                String resp = "{\"paymentRef\":\"" + ref + "\",\"providerReference\":\"EC-SLOW1\",\"status\":\"CONFIRMED\",\"reasonCode\":null,\"reasonMessage\":null}";
+                payments.put(ref, resp);
+                try {
+                    Thread.sleep(11_500);
+                } catch (InterruptedException ignored) {
+                    Thread.currentThread().interrupt();
+                }
+                byte[] out = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                try {
+                    exchange.sendResponseHeaders(200, out.length);
+                    exchange.getResponseBody().write(out);
+                } catch (java.io.IOException ignored) {
+                    // Client already timed out at 10s as expected.
+                } finally {
+                    exchange.close();
+                }
+                return;
+            }
+            if ("GET".equals(exchange.getRequestMethod())) {
+                String path = exchange.getRequestURI().getPath();
+                String ref = path.substring("/v2/payments/".length());
+                String resp = payments.get(ref);
+                if (resp == null) {
+                    exchange.sendResponseHeaders(404, -1);
+                    exchange.close();
+                    return;
+                }
+                byte[] out = resp.getBytes(java.nio.charset.StandardCharsets.UTF_8);
+                exchange.getResponseHeaders().add("Content-Type", "application/json");
+                exchange.sendResponseHeaders(200, out.length);
+                exchange.getResponseBody().write(out);
+                exchange.close();
+                return;
+            }
+            exchange.sendResponseHeaders(404, -1);
+            exchange.close();
+        });
+        server.start();
+        try {
+            var adapter = new ElectroCoAdapter("http://127.0.0.1:" + server.getAddress().getPort());
+            String reference = "PAY-TIMEOUT-" + UUID.randomUUID();
 
-        var payment = new BillerPayment(
-                reference,
-                "12345678",
-                new BigDecimal("350.00"),
-                Map.of()
-        );
+            var payment = new BillerPayment(
+                    reference,
+                    "12345678",
+                    new BigDecimal("350.00"),
+                    Map.of()
+            );
 
-        var submitted = adapter.submitPayment(payment);
-        assertEquals(BillerOutcome.Kind.TIMEOUT, submitted.kind());
+            var submitted = adapter.submitPayment(payment);
+            assertEquals(BillerOutcome.Kind.TIMEOUT, submitted.kind());
 
-        var checked = adapter.queryStatus(reference);
-        assertEquals(BillerOutcome.Kind.CONFIRMED, checked.kind());
-        assertNotNull(checked.externalReference());
+            var checked = adapter.queryStatus(reference);
+            assertEquals(BillerOutcome.Kind.CONFIRMED, checked.kind());
+            assertNotNull(checked.externalReference());
+        } finally {
+            server.stop(0);
+        }
     }
 }

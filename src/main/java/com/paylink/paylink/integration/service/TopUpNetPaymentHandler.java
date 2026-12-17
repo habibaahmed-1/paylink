@@ -84,6 +84,12 @@ public class TopUpNetPaymentHandler implements TopUpNetCallbackHandler {
                 throw unavailable("Could not capture the hold");
             }
             payment.moveTo(COMPLETED);
+            if (payment.getAgentCommission().signum() > 0 && payment.getAgentWalletId() != null) {
+                wallet.creditWallet(
+                        payment.getAgentWalletId(),
+                        payment.getAgentCommission(),
+                        "COMM-" + reference);
+            }
             notification = new PaymentStatusChanged(reference, COMPLETED, null);
         } else {
             payment.moveTo(FAILED);
