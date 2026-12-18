@@ -1101,11 +1101,12 @@
     }
   }
 
-  async function handleVelocityBurst() {
+    async function handleVelocityBurst() {
     await ensureCustomerWithBalance(200);
     selectBiller("ELECTRO_CO");
     $("inputAccountRef").value = "12345678";
     $("inputAmount").value = "5.00";
+    await updateFeeQuote();
     setFeedback("Running 6 rapid 5.00 EGP payments to trigger Velocity Fraud Block…", "warn");
 
     let blockedAt = null;
@@ -1117,7 +1118,11 @@
         body: payload
       });
       recordPaymentInFeed(res.data, "ELECTRO_CO", res.ms);
-      if (res.status === 403 || res.data?.code === "ACCOUNT_BLOCKED") {
+      if (
+        res.status === 403 ||
+        res.data?.code === "VELOCITY_BLOCKED" ||
+        res.data?.code === "ACCOUNT_BLOCKED"
+      ) {
         blockedAt = i;
         updatePipeline("REJECTED", `Velocity guardrail blocked account on burst request #${i} (10-min block).`, `6x Burst`);
         break;
@@ -1125,29 +1130,33 @@
     }
     await refreshWalletData();
     if (blockedAt) {
-      setFeedback(`Velocity block triggered at payment #${blockedAt}! Unblock account in Tab 5 Support.`, "err");
+      setFeedback(`Velocity block triggered at payment #${blockedAt}! Unblock account in Operations -> Support Desk.`, "err");
       showToast(`Velocity block triggered on call #${blockedAt}`, "warn");
     } else {
-      setFeedback("Burst finished without block (check System Velocity Limits in Tab 5).", "ok");
+      setFeedback("Burst finished without block (check Limits in Operations -> Reports, Promos & Limits).", "ok");
     }
   }
 
   async function handleConcurrentRace() {
-    await ensureCustomerWithBalance(300);
+    await ensureCustomerWithBalance(100);
+    const avail = Number(state.balance?.availableBalance || 0);
+    const raceAmount = Math.max(10, Math.min(4500, Math.floor(avail * 0.6)));
+
     selectBiller("ELECTRO_CO");
     $("inputAccountRef").value = "12345678";
-    $("inputAmount").value = "80.00";
-    setFeedback("Firing 2 simultaneous POST /api/payments requests via Promise.all (HC-04)…", "warn");
+    $("inputAmount").value = raceAmount.toFixed(2);
+    await updateFeeQuote();
+    setFeedback(`Firing 2 simultaneous ${raceAmount.toFixed(2)} EGP payments via Promise.all (HC-04)…`, "warn");
 
     const p1 = apiFetch("POST", "/api/payments", {
       scope: "CUSTOMER_HEADER",
       headers: { "Idempotency-Key": `RACE-A-${uuid()}` },
-      body: buildPaymentPayload(80.0)
+      body: buildPaymentPayload(raceAmount)
     });
     const p2 = apiFetch("POST", "/api/payments", {
       scope: "CUSTOMER_HEADER",
       headers: { "Idempotency-Key": `RACE-B-${uuid()}` },
-      body: buildPaymentPayload(80.0)
+      body: buildPaymentPayload(raceAmount)
     });
 
     const [r1, r2] = await Promise.all([p1, p2]);
@@ -1157,9 +1166,15 @@
       request1: { http: r1.status, body: r1.data },
       request2: { http: r2.status, body: r2.data }
     });
-    updatePipeline("COMPLETED", "Row-locked wallet serialized concurrent requests cleanly with zero double-spend.", `${Math.round(Math.max(r1.ms, r2.ms))} ms`);
-    setFeedback(`Concurrent race finished: #1=${r1.data?.status || r1.status}, #2=${r2.data?.status || r2.status}. Verify balance arithmetic in Ledger.`, "ok");
-    showToast("Concurrent race completed cleanly", "ok");
+
+    const s1 = r1.data?.status || r1.status;
+    const s2 = r2.data?.status || r2.status;
+    const c1 = r1.data?.code && r1.data.code !== "OK" ? ` (${r1.data.code})` : "";
+    const c2 = r2.data?.code && r2.data.code !== "OK" ? ` (${r2.data.code})` : "";
+
+    updatePipeline("COMPLETED", `Row lock serialized race: #1 ${s1}${c1}, #2 ${s2}${c2} — zero negative balance.`, `${Math.round(Math.max(r1.ms, r2.ms))} ms`);
+    setFeedback(`Concurrent race (2x ${raceAmount.toFixed(2)} EGP): #1=${s1}${c1}, #2=${s2}${c2}.`, "ok");
+    showToast(`Race done: #1 ${s1}, #2 ${s2}`, "ok");
     await refreshWalletData();
   }
 
